@@ -279,5 +279,27 @@ class GateWithBaseline(tt.Base):
         self.assertIn("not reachable", r.stdout)
 
 
+class GateIdentities(tt.Base):
+    def test_a_second_identity_is_accepted_when_listed(self) -> None:
+        if not tt.have_gitleaks():
+            self.skipTest("gitleaks is required for this scenario")
+        self.repo.write("plugins/p/src/a.ts", "export const ok = true;\n")
+        self.repo.git("add", "-A", "-f")
+        env = {**tt.GIT_ENV, "GIT_AUTHOR_EMAIL": "second@example.com", "GIT_COMMITTER_EMAIL": "second@example.com"}
+        subprocess.run(
+            ["git", "-C", str(self.repo.root), "commit", "-q", "-m", "Add"], env=env, check=True, capture_output=True
+        )
+        base = [sys.executable, str(tt.GATE), "--repo", str(self.repo.root), "--allowlist", str(self.allow)]
+        one = subprocess.run([*base, "--identity", tt.IDENTITY], capture_output=True, text=True, timeout=300)
+        self.assertNotEqual(one.returncode, 0, one.stdout)
+        both = subprocess.run(
+            [*base, "--identity", tt.IDENTITY, "--identity", "Example Author <second@example.com>"],
+            capture_output=True,
+            text=True,
+            timeout=300,
+        )
+        self.assertEqual(both.returncode, 0, both.stdout + both.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

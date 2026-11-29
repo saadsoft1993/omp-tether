@@ -7,6 +7,7 @@
 #
 # Environment:
 #   PUBLIC_IDENTITY       'Name <email>' every commit must carry (default: git's configured user)
+#   PUBLIC_IDENTITY_EXTRA a second allowed 'Name <email>' (the history carries two identities; the first signs the export)
 #   PRIVATE_TERMS_FILE    optional file of private regexes (hostnames, other workspaces' names), kept outside the repo
 #   BINARY_ALLOW_FILE     optional file of reviewed binary paths
 #   EXEMPT_FILE           per-file exemptions of the content rules (default: tools/public-tree-check/exemptions.json, committed:
@@ -19,7 +20,11 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TOOL="$ROOT/tools/public-tree-check"
 args=(--repo "$ROOT" --allowlist "$TOOL/allowlist.txt")
-[[ -n "${PUBLIC_IDENTITY:-}" ]] && args+=(--identity "$PUBLIC_IDENTITY")
+if [[ -n "${PUBLIC_IDENTITY_EXTRA:-}" ]]; then
+  args+=(--identity "${PUBLIC_IDENTITY:-$(git -C "$ROOT" config user.name) <$(git -C "$ROOT" config user.email)>}" --identity "$PUBLIC_IDENTITY_EXTRA")
+elif [[ -n "${PUBLIC_IDENTITY:-}" ]]; then
+  args+=(--identity "$PUBLIC_IDENTITY")
+fi
 [[ -n "${PRIVATE_TERMS_FILE:-}" ]] && args+=(--private-terms "$PRIVATE_TERMS_FILE")
 [[ -n "${BINARY_ALLOW_FILE:-}" ]] && args+=(--binary-allow "$BINARY_ALLOW_FILE")
 EXEMPT_FILE="${EXEMPT_FILE:-$TOOL/exemptions.json}"

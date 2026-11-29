@@ -21,7 +21,7 @@ a shallow one.
 
 gitleaks is required. Findings show rule and location but never the matched text.
 
-Usage: release_gate.py --repo DIR --allowlist FILE (--identity "Name <email>" | uses git user.name/user.email)
+Usage: release_gate.py --repo DIR --allowlist FILE ([--identity "Name <email>"]... | uses git user.name/user.email)
                        [--commit REF] [--private-terms FILE] [--binary-allow FILE] [--exempt FILE] [--keep-export DIR]
                        [--baseline FILE [--published-remote NAME]]
 Exit codes: 0 every step passed, 1 a step failed, 2 usage or missing tool.
@@ -121,7 +121,11 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--repo", type=Path, required=True)
     ap.add_argument("--allowlist", type=Path, required=True)
-    ap.add_argument("--identity", help="the one author and committer identity, as 'Name <email>'")
+    ap.add_argument(
+        "--identity",
+        action="append",
+        help="an allowed author and committer identity, as 'Name <email>' (repeatable; the first one signs the export)",
+    )
     ap.add_argument("--commit", default="HEAD")
     ap.add_argument("--private-terms", type=Path)
     ap.add_argument("--binary-allow", type=Path)
@@ -150,10 +154,11 @@ def main() -> int:
 
     try:
         commit = git("rev-parse", "--verify", f"{args.commit}^{{commit}}")
-        identity = args.identity
-        if not identity:
+        identities = args.identity or []
+        if not identities:
             name, email = git("config", "user.name"), git("config", "user.email")
-            identity = f"{name} <{email}>"
+            identities = [f"{name} <{email}>"]
+        identity = identities[0]
         name, _, rest = identity.partition(" <")
         email = rest.rstrip(">")
         dirty = git("status", "--porcelain")
@@ -170,7 +175,7 @@ def main() -> int:
     tmp = Path(tempfile.mkdtemp(prefix="omp-public-gate."))
     try:
         idents = tmp / "identities.txt"
-        idents.write_text(f"{identity}\n")
+        idents.write_text("".join(f"{i}\n" for i in identities))
         check_opts = ["--allowlist", str(args.allowlist), "--identities", str(idents)]
         for flag, value in (
             ("--private-terms", args.private_terms),
