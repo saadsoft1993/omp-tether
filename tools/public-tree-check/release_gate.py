@@ -13,10 +13,17 @@ prints success after skipping a step.
      blob ids, modes) against the allowlisted entries of the candidate;
   5. public_tree_check.py, gitleaks (history) and gitleaks (the exported files, without git) on that exact artifact.
 
+--baseline accepts findings of the two wording rules in file versions that are already published, by exact blob id.
+It applies to the repository's history step only: never to the candidate tree and never to the export. The gate checks
+that every listed blob is reachable from a head or tag of the published remote (read live with `git ls-remote`), that
+none is in the candidate tree, and that every entry still matches something. It needs a full clone and fails closed in
+a shallow one.
+
 gitleaks is required. Findings show rule and location but never the matched text.
 
 Usage: release_gate.py --repo DIR --allowlist FILE (--identity "Name <email>" | uses git user.name/user.email)
                        [--commit REF] [--private-terms FILE] [--binary-allow FILE] [--exempt FILE] [--keep-export DIR]
+                       [--baseline FILE [--published-remote NAME]]
 Exit codes: 0 every step passed, 1 a step failed, 2 usage or missing tool.
 """
 
@@ -32,7 +39,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from public_tree_check import DENY_GLOBS, glob_to_re, load_lines, ls_tree
+from public_tree_check import DENY_GLOBS, Baseline, glob_to_re, load_baseline, load_lines, ls_tree
 
 
 def run(cmd: list[str], label: str) -> bool:
@@ -61,6 +68,55 @@ def entries_of(repo: Path, commit: str, allow: list, deny: list) -> dict[str, tu
     return out
 
 
+def published_blob_ids(repo: Path, remote: str) -> set[str]:
+    """Blob ids reachable from the heads and tags the remote lists right now. Publication is decided by blob, never by
+    the commit a finding is labelled with. Raises RuntimeError when the remote cannot be read or lists a commit that is
+    not present locally (run `git fetch` first)."""
+    r = subprocess.run(
+        ["git", "-C", str(repo), "ls-remote", "--heads", "--tags", remote], capture_output=True, text=True
+    )
+    if r.returncode != 0:
+        raise RuntimeError(f"git ls-remote {remote}: {r.stderr.strip()}")
+    tips = sorted({ln.split("\t")[0] for ln in r.stdout.splitlines() if ln.strip()})
+    if not tips:
+        raise RuntimeError(f"remote {remote} lists no heads or tags")
+    for sha in tips:
+        if subprocess.run(["git", "-C", str(repo), "cat-file", "-e", sha], capture_output=True).returncode != 0:
+            raise RuntimeError(f"{remote} lists {sha[:10]}, which is not in this clone: run git fetch {remote}")
+    objs = subprocess.run(
+        ["git", "-C", str(repo), "rev-list", "--objects", "--stdin"],
+        input="\n".join(tips) + "\n",
+        capture_output=True,
+        text=True,
+    )
+    if objs.returncode != 0:
+        raise RuntimeError(f"git rev-list --objects: {objs.stderr.strip()}")
+    return {ln.split(" ", 1)[0] for ln in objs.stdout.splitlines() if ln.strip()}
+
+
+def baseline_problems(repo: Path, commit: str, baseline: Baseline, remote: str) -> list[str]:
+    """Gate rules 3 and 4 for the baseline: shallow clones fail closed, no listed blob is in the candidate tree, and
+    every listed blob is published."""
+    shallow = subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "--is-shallow-repository"], capture_output=True, text=True
+    ).stdout.strip()
+    if shallow != "false":
+        return ["the baseline cannot be verified in a shallow clone: use a full clone"]
+    problems = []
+    tree = {e.sha for e in ls_tree(str(repo), commit)}
+    for blob, rule in sorted(baseline.entries):
+        if blob in tree:
+            problems.append(f"baseline entry {blob[:10]} ({rule}) is in the candidate tree: HEAD must be clean")
+    try:
+        published = published_blob_ids(repo, remote)
+    except RuntimeError as exc:
+        return [*problems, str(exc)]
+    for blob, rule in sorted(baseline.entries):
+        if blob not in published:
+            problems.append(f"baseline entry {blob[:10]} ({rule}) is not reachable from any head or tag of {remote}")
+    return problems
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--repo", type=Path, required=True)
@@ -71,6 +127,8 @@ def main() -> int:
     ap.add_argument("--binary-allow", type=Path)
     ap.add_argument("--exempt", type=Path)
     ap.add_argument("--keep-export", type=Path, help="write the export here instead of a temporary directory")
+    ap.add_argument("--baseline", type=Path, help="published-baseline.json: accepted findings in published history")
+    ap.add_argument("--published-remote", default="origin", help="remote whose heads and tags are the published state")
     args = ap.parse_args()
 
     missing = [t for t in ("git", "gitleaks") if shutil.which(t) is None]
@@ -123,7 +181,30 @@ def main() -> int:
                 check_opts += [flag, str(value)]
         checker = [sys.executable, str(HERE / "public_tree_check.py")]
 
-        ok = run([*checker, str(repo), "--commit", commit, *check_opts], "tree and history of the repository")
+        baseline_opts: list[str] = []
+        baseline_ok = True
+        if args.baseline:
+            print("== baseline of published history")
+            try:
+                baseline = load_baseline(str(args.baseline))
+            except (OSError, ValueError) as exc:
+                print(f"FAIL baseline: {exc}")
+                baseline = None
+                baseline_ok = False
+            if baseline is not None:
+                for p in baseline_problems(repo, commit, baseline, args.published_remote):
+                    print(f"FAIL {p}")
+                    baseline_ok = False
+            baseline_opts = ["--baseline", str(args.baseline), "--baseline-strict"]
+
+        ok = baseline_ok
+        ok = (
+            run(
+                [*checker, str(repo), "--commit", commit, *check_opts, *baseline_opts],
+                "tree and history of the repository",
+            )
+            and ok
+        )
         ok = gitleaks(repo, "every ref of the repository", history=True) and ok
 
         export = args.keep_export or tmp / "fresh"

@@ -11,6 +11,9 @@
 #   BINARY_ALLOW_FILE     optional file of reviewed binary paths
 #   EXEMPT_FILE           per-file exemptions of the content rules (default: tools/public-tree-check/exemptions.json, committed:
 #                         exact paths, each with a one-line reason; it may exempt product names and nothing else)
+#   BASELINE_FILE         accepted findings in published history (default: tools/public-tree-check/published-baseline.json, committed:
+#                         exact blob ids of the two wording rules, each class with a reason; never applies to the candidate tree)
+#   PUBLISHED_REMOTE      remote whose heads and tags are the published state (default origin)
 # Uncommitted changes are not part of the candidate: commit first.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -21,4 +24,6 @@ args=(--repo "$ROOT" --allowlist "$TOOL/allowlist.txt")
 [[ -n "${BINARY_ALLOW_FILE:-}" ]] && args+=(--binary-allow "$BINARY_ALLOW_FILE")
 EXEMPT_FILE="${EXEMPT_FILE:-$TOOL/exemptions.json}"
 [[ -f "$EXEMPT_FILE" ]] && args+=(--exempt "$EXEMPT_FILE")
+BASELINE_FILE="${BASELINE_FILE:-$TOOL/published-baseline.json}"
+[[ -f "$BASELINE_FILE" ]] && args+=(--baseline "$BASELINE_FILE" --published-remote "${PUBLISHED_REMOTE:-origin}")
 exec python3 "$TOOL/release_gate.py" "${args[@]}" "$@"

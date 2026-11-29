@@ -311,6 +311,44 @@ class Report:
         self.warns[where] = self.warns.get(where, 0) + 1
 
 
+BASELINE_RULES = frozenset({"ai-name", "provenance"})  # the two wording rules; nothing else may be baselined
+_BLOB_ID = re.compile(r"^[0-9a-f]{40}$")
+
+
+@dataclass(frozen=True)
+class Baseline:
+    """Findings that sit in already-published history and are accepted by exact (blob id, rule). Never applies to the
+    candidate tree."""
+
+    classes: dict[str, str]  # class -> reason
+    entries: dict[tuple[str, str], dict]  # (blob id, rule) -> entry
+
+
+def load_baseline(path: str) -> Baseline:
+    data = json.loads(Path(path).read_text())
+    classes: dict[str, str] = {}
+    for cid, body in (data.get("classes") or {}).items():
+        reason = body.get("reason") if isinstance(body, dict) else None
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValueError(f"baseline class {cid} has no reason")
+        classes[cid] = reason.strip()
+    entries: dict[tuple[str, str], dict] = {}
+    for e in data.get("entries") or []:
+        blob, rule, cid, epath = e.get("blob"), e.get("rule"), e.get("class"), e.get("path")
+        if not isinstance(blob, str) or not _BLOB_ID.match(blob):
+            raise ValueError("baseline entry has no full blob id")
+        if rule not in BASELINE_RULES:
+            raise ValueError(f"baseline entry {blob[:10]}: rule {rule!r} may not be baselined")
+        if cid not in classes:
+            raise ValueError(f"baseline entry {blob[:10]}: class {cid!r} has no reason")
+        if not isinstance(epath, str) or not epath:
+            raise ValueError(f"baseline entry {blob[:10]} has no path")
+        if (blob, rule) in entries:
+            raise ValueError(f"baseline entry {blob[:10]} {rule} is listed twice")
+        entries[(blob, rule)] = e
+    return Baseline(classes, entries)
+
+
 def scan_text(
     report: Report, where: str, text: str, rules: list[Rule], allowed_emails: set[str], line_offset: int = 0
 ) -> None:
@@ -399,6 +437,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--show-matches", action="store_true", help="print the matched text (local runs only; never in CI)")
     ap.add_argument("--no-history", action="store_true", help="only check the candidate commit's tree")
+    ap.add_argument(
+        "--baseline",
+        help="JSON of accepted findings in published history, by exact blob id and rule (never applies to the candidate tree)",
+    )
+    ap.add_argument(
+        "--baseline-strict", action="store_true", help="a baseline entry that no scanned history blob matches fails"
+    )
     args = ap.parse_args(argv)
 
     try:
@@ -420,6 +465,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.exempt:
             for rid, globs in json.loads(Path(args.exempt).read_text()).get("rules", {}).items():
                 exempt[rid] = [glob_to_re(g) for g in globs]
+        baseline = load_baseline(args.baseline) if args.baseline else None
         git(args.repo, "rev-parse", "--git-dir")
         candidate = git(args.repo, "rev-parse", "--verify", f"{args.commit}^{{commit}}").decode().strip()
     except (OSError, RuntimeError, ValueError) as exc:
@@ -433,6 +479,8 @@ def main(argv: list[str] | None = None) -> int:
     reader = BlobReader(args.repo)
     scanned: set[tuple[str, frozenset[str]]] = set()  # (blob id, rules skipped for its path): each version once
     paths_seen: set[str] = set()
+    used: set[tuple[str, str]] = set()  # baseline entries that matched a finding
+    known: dict[str, set[str]] = {}  # baseline class -> accepted finding lines
 
     def check_entries(where: str, entries: list[Entry]) -> None:
         # only the candidate tree is held to the narrative rule
@@ -459,7 +507,18 @@ def main(argv: list[str] | None = None) -> int:
             if key in scanned:
                 continue
             scanned.add(key)
-            scan_blob(report, f"{where}:{shown}", e.path, reader.read(e.sha), rules_here(e.path), emails, binary_ok)
+            if baseline is None or where == "HEAD":
+                scan_blob(report, f"{where}:{shown}", e.path, reader.read(e.sha), rules_here(e.path), emails, binary_ok)
+                continue
+            probe = Report(report.show)
+            scan_blob(probe, f"{where}:{shown}", e.path, reader.read(e.sha), rules_here(e.path), emails, binary_ok)
+            for line in probe.fails:
+                entry = baseline.entries.get((e.sha, line.split()[1]))
+                if entry is None:
+                    report.fails.append(line)
+                else:
+                    used.add((e.sha, entry["rule"]))
+                    known.setdefault(entry["class"], set()).add(line)
 
     # 1 and 2: the candidate commit's tree, read from the commit (never the index) with every entry's recorded mode
     head_entries = ls_tree(args.repo, candidate)
@@ -499,11 +558,25 @@ def main(argv: list[str] | None = None) -> int:
                 label = shown_name(report, name, rules, emails, "ref")
                 scan_text(report, f"ref {label}", name + "\n" + body_text, rules, emails)
     reader.close()
+    if baseline is not None and args.baseline_strict and not args.no_history:
+        for key, entry in sorted(baseline.entries.items()):
+            if key not in used:
+                report.fail(
+                    "baseline",
+                    "baseline-stale",
+                    f"entry {key[0][:10]} ({entry['path']}, {key[1]}) matches no finding in the scanned history",
+                )
 
     for line in sorted(set(report.fails)):
         print(line)
     for where, n in sorted(report.warns.items()):
         print(f"warn agent-word     {where}  {n} occurrence(s), review in context")
+    for cid in sorted(known):
+        blobs = {k[0] for k in used if baseline and baseline.entries[k]["class"] == cid}
+        print(
+            f"known {cid}: {len(known[cid])} finding(s) in {len(blobs)} published file version(s), not failing: "
+            f"{baseline.classes[cid] if baseline else ''}"
+        )
     print(
         f"checked commit {candidate[:10]}: {len(head_entries)} tracked files, {n_commits} commit(s), "
         f"{len(scanned)} distinct file versions; {len(set(report.fails))} failing finding(s)"

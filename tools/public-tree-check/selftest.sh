@@ -76,4 +76,15 @@ $TRAILER"
                               expect "fresh one-commit tree from it passes"       0 "0 failing" "$ROOT/fresh"
   n=$(git -C "$ROOT/fresh" rev-list --count HEAD); if [[ $n -eq 1 ]]; then echo "ok   fresh tree has exactly one commit"; pass=$((pass+1)); else echo "BAD  fresh tree has $n commits"; failn=$((failn+1)); fi
 
+d=$(new_repo baseline);       printf '// pasted from %s\n' "$NAME_A" >>"$d/plugins/example-plugin/src/index.ts"; git -C "$d" commit -q -am "Tweak"
+  old=$(git -C "$d" rev-parse HEAD:plugins/example-plugin/src/index.ts)
+  git -C "$d" revert --no-edit HEAD >/dev/null
+  printf '{"classes":{"C1":{"reason":"published fixture"}},"entries":[{"blob":"%s","path":"plugins/example-plugin/src/index.ts","rule":"ai-name","class":"C1"}]}\n' "$old" >"$ROOT/baseline.json"
+  expect "history finding without a baseline fails"      1 "ai-name" "$d"
+  out="$("${CHECK[@]}" "$d" "${OPTS[@]}" --baseline "$ROOT/baseline.json" 2>&1)"; rc=$?
+  if [[ $rc -eq 0 ]] && grep -q "known C1" <<<"$out"; then echo "ok   a baselined published blob is known, not failing  exit=0"; pass=$((pass+1)); else echo "BAD  baseline"; echo "$out"; failn=$((failn+1)); fi
+  printf '// pasted from %s\n// again\n' "$NAME_A" >>"$d/plugins/example-plugin/src/index.ts"; git -C "$d" commit -q -am "More"; git -C "$d" revert --no-edit HEAD >/dev/null
+  out="$("${CHECK[@]}" "$d" "${OPTS[@]}" --baseline "$ROOT/baseline.json" 2>&1)"; rc=$?
+  if [[ $rc -eq 1 ]] && grep -q "ai-name" <<<"$out"; then echo "ok   an unlisted blob with the same word still fails   exit=1"; pass=$((pass+1)); else echo "BAD  unlisted blob"; echo "$out"; failn=$((failn+1)); fi
+
 printf '\n%d ok, %d unexpected\n' "$pass" "$failn"; [[ $failn -eq 0 ]]
