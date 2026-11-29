@@ -234,7 +234,7 @@ Result when no review is open: `{"open": false}`. Otherwise:
 ```json
 {"open":true,"reviewId":"2f1b...","title":"Add a widget","planFilePath":"local://PLAN.md",
  "options":[{"id":"execute","label":"Approve and execute","disabled":false}, ...],
- "tiers":[{"role":"default","provider":"anthropic","model":"claude-opus-5-5"}, ...],
+ "tiers":[{"role":"default","provider":"vendor-a","model":"model-large"}, ...],
  "total":150000,"offset":0,"nextOffset":21873,"done":false,"chunk":"# Plan\n..."}
 ```
 
@@ -296,9 +296,9 @@ Anything omp throws or refuses is `failed` with a fixed message (omp's own text 
 Read-only. `args` is ignored. Result:
 
 ```json
-{"model":{"provider":"anthropic","id":"claude-opus-5-5"},"compacting":false,"thinkingLevel":"high",
+{"model":{"provider":"vendor-a","id":"model-large"},"compacting":false,"thinkingLevel":"high",
  "thinkingLevels":["off","minimal","low","medium","high"],
- "models":[{"provider":"anthropic","id":"claude-opus-5-5","name":"Claude Opus 5.5"}],
+ "models":[{"provider":"vendor-a","id":"model-large","name":"Model Large"}],
  "mode":{"plan":false,"goal":false,"loop":false,"vibe":false},
  "modeStatus":{"plan":"inactive","vibe":"inactive","goal":"paused","loop":"inactive"},
  "advisor":{"enabled":false,"active":false,"model":null,"advisors":[{"name":"default","status":"paused"}]}}

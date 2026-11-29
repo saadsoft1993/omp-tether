@@ -174,17 +174,17 @@ describe("operations", () => {
 	});
 
 	test("model mention rewritten by omp confirms admission before the turn ends", async () => {
-		Object.assign(host.ctx.sessionManager, { getBranch: () => [{ type: "custom", customType: "model_mention", data: { agent: "m1", selector: "anthropic/model", name: "Model" } }] });
+		Object.assign(host.ctx.sessionManager, { getBranch: () => [{ type: "custom", customType: "model_mention", data: { agent: "m1", selector: "vendor-a/model", name: "Model" } }] });
 		host.pi.sendUserMessage = (text: string) => { host.messages.push(text); return Promise.withResolvers<void>().promise; };
-		const pending = c.request(frame(1, "send-message", { text: "Ask ^anthropic/model now", messageId: "mention" }));
+		const pending = c.request(frame(1, "send-message", { text: "Ask ^vendor-a/model now", messageId: "mention" }));
 		await host.waitFor(() => host.messages.length === 1, "send started");
 		await host.emit("message_start", { message: { role: "user", content: [{ type: "text", text: 'Ask <model agent="m1" name="Model"/> now' }] } });
 		expect((await pending).result).toEqual({ state: "admitted" });
 	});
 
-	for (const [submitted, canonical] of [["anthropic/model:auto", "anthropic/model"], ["anthropic/model:med", "anthropic/model:medium"]]) {
+	for (const [submitted, canonical] of [["vendor-a/model:auto", "vendor-a/model"], ["vendor-a/model:med", "vendor-a/model:medium"]]) {
 		test(`model selector ${submitted} admits after canonicalization`, async () => {
-			host.ctx.models = { list: () => [{ provider: "anthropic", id: "model" }], current: () => undefined, resolve: () => undefined };
+			host.ctx.models = { list: () => [{ provider: "vendor-a", id: "model" }], current: () => undefined, resolve: () => undefined };
 			Object.assign(host.ctx.sessionManager, { getBranch: () => [{ type: "custom", customType: "model_mention", data: { agent: "m1", selector: canonical, name: "Model" } }] });
 			host.pi.sendUserMessage = (text: string) => { host.messages.push(text); return Promise.withResolvers<void>().promise; };
 			const pending = c.request(frame(1, "send-message", { text: `Ask ^${submitted} now`, messageId: "alias" }));
@@ -195,26 +195,26 @@ describe("operations", () => {
 	}
 
 	test("a literal model tag is preserved while a mention expands", async () => {
-		Object.assign(host.ctx.sessionManager, { getBranch: () => [{ type: "custom", customType: "model_mention", data: { agent: "m1", selector: "anthropic/model", name: "Model" } }] });
+		Object.assign(host.ctx.sessionManager, { getBranch: () => [{ type: "custom", customType: "model_mention", data: { agent: "m1", selector: "vendor-a/model", name: "Model" } }] });
 		host.pi.sendUserMessage = (text: string) => { host.messages.push(text); return Promise.withResolvers<void>().promise; };
 		const tag = '<model agent="m1" name="Model"/>';
-		const pending = c.request(frame(1, "send-message", { text: `Show ${tag} and ask ^anthropic/model now`, messageId: "literal" }));
+		const pending = c.request(frame(1, "send-message", { text: `Show ${tag} and ask ^vendor-a/model now`, messageId: "literal" }));
 		await host.waitFor(() => host.messages.length === 1, "send started");
 		await host.emit("message_start", { message: { role: "user", content: [{ type: "text", text: `Show ${tag} and ask ${tag} now` }] } });
 		expect((await pending).result).toEqual({ state: "admitted" });
 	});
 
-	test("exact model IDs do not match an abbreviated selector for a different model", async () => {
-		host.ctx.models = { list: () => [{ provider: "anthropic", id: "model:ma" }, { provider: "anthropic", id: "model:max" }], current: () => undefined, resolve: () => undefined };
-		Object.assign(host.ctx.sessionManager, { getBranch: () => [{ type: "custom", customType: "model_mention", data: { agent: "m1", selector: "anthropic/model:max", name: "Model" } }] });
+	test("exact model IDs do not match an abbreviated selector for another model's id", async () => {
+		host.ctx.models = { list: () => [{ provider: "vendor-a", id: "model:ma" }, { provider: "vendor-a", id: "model:max" }], current: () => undefined, resolve: () => undefined };
+		Object.assign(host.ctx.sessionManager, { getBranch: () => [{ type: "custom", customType: "model_mention", data: { agent: "m1", selector: "vendor-a/model:max", name: "Model" } }] });
 		host.pi.sendUserMessage = (text: string) => { host.messages.push(text); return Promise.withResolvers<void>().promise; };
 		let settled = false;
-		const pending = c.request(frame(1, "send-message", { text: "Ask ^anthropic/model:ma now", messageId: "exact" })).then(result => { settled = true; return result; });
+		const pending = c.request(frame(1, "send-message", { text: "Ask ^vendor-a/model:ma now", messageId: "exact" })).then(result => { settled = true; return result; });
 		await host.waitFor(() => host.messages.length === 1, "send started");
 		await host.emit("message_start", { message: { role: "user", content: [{ type: "text", text: 'Ask <model agent="m1" name="Model"/> now' }] } });
 		await new Promise(resolve => setTimeout(resolve, 20));
 		expect(settled).toBe(false);
-		await host.emit("message_start", { message: { role: "user", content: [{ type: "text", text: "Ask ^anthropic/model:ma now" }] } });
+		await host.emit("message_start", { message: { role: "user", content: [{ type: "text", text: "Ask ^vendor-a/model:ma now" }] } });
 		expect((await pending).result).toEqual({ state: "admitted" });
 	});
 

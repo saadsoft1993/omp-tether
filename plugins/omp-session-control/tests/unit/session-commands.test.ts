@@ -116,10 +116,10 @@ describe("target pinning", () => {
 	const CASES: Array<[string, unknown]> = [
 		["session-info", undefined],
 		["compact", {}],
-		["set-model", { provider: "openai", id: "gpt-6.1-sol" }],
+		["set-model", { provider: "vendor-b", id: "model-xl" }],
 		["set-thinking", { level: "low" }],
 		["set-mode", { mode: "plan", action: "enter" }],
-		["set-advisor", { enabled: true, provider: "openai", id: "gpt-6.1-sol" }],
+		["set-advisor", { enabled: true, provider: "vendor-b", id: "model-xl" }],
 	];
 
 	test("every command is refused for a stale session or generation, and omp is not called", async () => {
@@ -167,13 +167,13 @@ describe("session-info", () => {
 		const r = await call("session-info");
 		expect(r.ok).toBe(true);
 		expect(r.result).toEqual({
-			model: { provider: "anthropic", id: "claude-opus-5-5" },
+			model: { provider: "vendor-a", id: "model-large" },
 			compacting: false,
 			thinkingLevel: "high",
 			thinkingLevels: ["off", "minimal", "low", "medium", "high"],
 			models: [
-				{ provider: "anthropic", id: "claude-opus-5-5", name: "Claude Opus 5.5" },
-				{ provider: "openai", id: "gpt-6.1-sol", name: "GPT 6.1 Sol" },
+				{ provider: "vendor-a", id: "model-large", name: "Model Large" },
+				{ provider: "vendor-b", id: "model-xl", name: "Model XL" },
 				{ provider: "local", id: "plain", name: "Plain" },
 			],
 			mode: { plan: true, goal: false, loop: false, vibe: false },
@@ -219,9 +219,9 @@ describe("session-info", () => {
 		await boot();
 		const a = { provider: "aws", id: "a1", name: "A1" };
 		const b = { provider: "aws", id: "b1", name: "B1" };
-		const slow = { provider: "anthropic", id: "slow-1", name: "Slow" };
-		const smol = { provider: "anthropic", id: "smol-1", name: "Smol" };
-		const current = { provider: "anthropic", id: "cur", name: "Current" };
+		const slow = { provider: "vendor-a", id: "slow-1", name: "Slow" };
+		const smol = { provider: "vendor-a", id: "smol-1", name: "Smol" };
+		const current = { provider: "vendor-a", id: "cur", name: "Current" };
 		host.available = [a, b, slow, smol, current];
 		host.currentModel = current;
 		host.roles = { slow, smol, default: current, plan: { provider: "gone", id: "not-available" } };
@@ -233,11 +233,11 @@ describe("session-info", () => {
 	test("the current model is always listed, even when the available list lacks it; models past the cap come after it", async () => {
 		await boot();
 		host.available = Array.from({ length: 250 }, (_, i) => ({ provider: "aws", id: `m${String(i).padStart(3, "0")}` }));
-		host.currentModel = { provider: "anthropic", id: "claude-opus-5-5", name: "Opus", reasoning: true, thinking: { efforts: ["low"] } };
+		host.currentModel = { provider: "vendor-a", id: "model-large", name: "Large", reasoning: true, thinking: { efforts: ["low"] } };
 		const r = await info();
 		expect(r.models.length).toBe(200);
-		expect(r.models[0]).toEqual({ provider: "anthropic", id: "claude-opus-5-5", name: "Opus" });
-		expect(r.model).toEqual({ provider: "anthropic", id: "claude-opus-5-5" });
+		expect(r.models[0]).toEqual({ provider: "vendor-a", id: "model-large", name: "Large" });
+		expect(r.model).toEqual({ provider: "vendor-a", id: "model-large" });
 	});
 
 	test("a role model that is also the current model is listed once", async () => {
@@ -254,7 +254,7 @@ describe("session-info", () => {
 		host.roles = { slow: MODEL_B };
 		const listed = (await info()).models.map((m: any) => m.id);
 		expect(listed.slice(0, 2)).toEqual([MODEL_A.id, MODEL_B.id]);
-		expect((await call("set-model", { provider: "openai", id: "gpt-6.1-sol" })).ok).toBe(true); // a role model, last in omp's own order
+		expect((await call("set-model", { provider: "vendor-b", id: "model-xl" })).ok).toBe(true); // a role model, last in omp's own order
 		expect((await call("set-model", { provider: "aws", id: "m249" })).code).toBe("invalid_args"); // past the cap
 		expect((await call("set-model", { provider: "gone", id: "nope" })).code).toBe("invalid_args");
 	});
@@ -459,7 +459,7 @@ describe("a session replacement cannot land while one of our changes is unsettle
 		const g = gate();
 		host.setModelGate = g.promise;
 		const second = await other();
-		const pending = second.request(frame("set-model", { provider: "openai", id: "gpt-6.1-sol" }));
+		const pending = second.request(frame("set-model", { provider: "vendor-b", id: "model-xl" }));
 		await host.waitFor(() => host.setModelCalls.length > 0, "set-model to reach omp");
 		for (const event of ["session_before_switch", "session_before_branch"]) {
 			expect(await host.cancelled(event, { reason: "new" })).toBe(true);
@@ -477,7 +477,7 @@ describe("a session replacement cannot land while one of our changes is unsettle
 		await boot({ timerScale: 0.01, env: { OMP_SESSION_CONTROL_IDLE_MS: "3600000" } });
 		const g = gate();
 		host.setModelGate = g.promise;
-		expect((await call("set-model", { provider: "openai", id: "gpt-6.1-sol" })).code).toBe("timeout");
+		expect((await call("set-model", { provider: "vendor-b", id: "model-xl" })).code).toBe("timeout");
 		expect(await host.cancelled("session_before_switch", { reason: "resume" })).toBe(true);
 		expect(await host.cancelled("session_before_branch", { reason: "fork" })).toBe(true);
 		g.open();
@@ -498,7 +498,7 @@ describe("a session replacement cannot land while one of our changes is unsettle
 		const g = gate();
 		host.setModelGate = g.promise;
 		const second = await other();
-		const pending = second.request(frame("set-model", { provider: "openai", id: "gpt-6.1-sol" }));
+		const pending = second.request(frame("set-model", { provider: "vendor-b", id: "model-xl" }));
 		await host.waitFor(() => host.setModelCalls.length > 0, "set-model to reach omp");
 		host.ctx.ui.notify = () => {
 			throw new Error("injected notify failure");
@@ -518,7 +518,7 @@ describe("a session replacement cannot land while one of our changes is unsettle
 		// 2. a set-model arrives while omp is still deferring the switch (hooks, abort, flush): it is refused, never started
 		const g = gate();
 		host.setModelGate = g.promise;
-		const refused = await call("set-model", { provider: "openai", id: "gpt-6.1-sol" });
+		const refused = await call("set-model", { provider: "vendor-b", id: "model-xl" });
 		expect(refused).toMatchObject({ ok: false, code: "busy" });
 		expect(host.setModelCalls).toEqual([]);
 		for (const [op, args] of [
@@ -538,7 +538,7 @@ describe("a session replacement cannot land while one of our changes is unsettle
 		g.open();
 		// 4. nothing of the old request reached the new session, and a request for the old session is stale
 		expect(host.setModelCalls).toEqual([]);
-		expect((await c.request(frame("set-model", { provider: "openai", id: "gpt-6.1-sol" }))).code).toBe("stale_session");
+		expect((await c.request(frame("set-model", { provider: "vendor-b", id: "model-xl" }))).code).toBe("stale_session");
 		expect(host.currentModel?.id).toBe(MODEL_A.id);
 		expect(oldSession).not.toBe(host.sessionId);
 		// changes for the new session work again
@@ -562,13 +562,13 @@ describe("a session replacement cannot land while one of our changes is unsettle
 		await boot({ timerScale: 0.01, env: { OMP_SESSION_CONTROL_IDLE_MS: "3600000" } }); // 30 s of omp time is 300 ms here
 		expect(await host.cancelled("session_before_switch", { reason: "resume" })).toBe(false);
 		await new Promise(r => setTimeout(r, 450)); // more than 30 s of fake time: hooks, abort and flush are still running
-		const still = await call("set-model", { provider: "openai", id: "gpt-6.1-sol" });
+		const still = await call("set-model", { provider: "vendor-b", id: "model-xl" });
 		expect(still).toMatchObject({ ok: false, code: "busy", message: BUSY_TEXT });
 		expect(host.setModelCalls).toEqual([]);
 		host.sessionId = "01a1b65b-4444-7000-8000-000000000004"; // the commit: the session id changed, session_switch not yet delivered
 		expect((await call("set-thinking", { level: "low" })).code).toBe("busy");
 		await host.fire("session_switch");
-		expect((await c.request(frame("set-model", { provider: "openai", id: "gpt-6.1-sol" }))).code).toBe("stale_session");
+		expect((await c.request(frame("set-model", { provider: "vendor-b", id: "model-xl" }))).code).toBe("stale_session");
 		expect(host.setModelCalls).toEqual([]);
 	});
 
@@ -586,7 +586,7 @@ describe("a session replacement cannot land while one of our changes is unsettle
 			await new Promise(r => setTimeout(r, 400)); // and no timer ends it either
 			const g = gate();
 			host.setModelGate = g.promise;
-			const deferred = await call("set-model", { provider: "openai", id: "gpt-6.1-sol" });
+			const deferred = await call("set-model", { provider: "vendor-b", id: "model-xl" });
 			expect(deferred).toMatchObject({ ok: false, code: "busy", message: BUSY_TEXT });
 			expect(host.setModelCalls).toEqual([]);
 			// the replacement commits; the model of the new session is untouched
@@ -612,7 +612,7 @@ describe("a session replacement cannot land while one of our changes is unsettle
 		await boot({ timerScale: 0.01, env: { OMP_SESSION_CONTROL_IDLE_MS: "3600000" } });
 		const g = gate();
 		host.setModelGate = g.promise;
-		expect((await call("set-model", { provider: "openai", id: "gpt-6.1-sol" })).code).toBe("timeout");
+		expect((await call("set-model", { provider: "vendor-b", id: "model-xl" })).code).toBe("timeout");
 		await new Promise(r => setTimeout(r, 450));
 		expect(await host.cancelled("session_before_switch", { reason: "new" })).toBe(true);
 		g.open();
@@ -642,8 +642,8 @@ describe("set-advisor", () => {
 		expect((await info()).advisor).toEqual(state);
 		expect(await call("set-advisor", { enabled: true })).toMatchObject({ ok: true, result: { advisor: { enabled: true, active: true } } });
 		expect(enabled).toEqual([true]);
-		expect(await call("set-advisor", { provider: "openai", id: "gpt-6.1-sol" })).toMatchObject({ ok: true, result: { advisor: { model: { provider: "openai", id: "gpt-6.1-sol" } } } });
-		for (const args of [{}, { enabled: "yes" }, { provider: "openai" }, { id: "x" }, { provider: "openai", id: "nope" }]) {
+		expect(await call("set-advisor", { provider: "vendor-b", id: "model-xl" })).toMatchObject({ ok: true, result: { advisor: { model: { provider: "vendor-b", id: "model-xl" } } } });
+		for (const args of [{}, { enabled: "yes" }, { provider: "vendor-b" }, { id: "x" }, { provider: "vendor-b", id: "nope" }]) {
 			expect((await call("set-advisor", args)).code).toBe("invalid_args");
 		}
 	});
@@ -651,7 +651,7 @@ describe("set-advisor", () => {
 	test("maps known model errors to fixed messages and hides host diagnostics", async () => {
 		let message = "the advisor did not start on that model; secret-token";
 		await boot({}, { getState: () => ({ enabled: true, active: true, model: null, advisors: [] }), setEnabled: () => {}, setModel: () => { throw new Error(message); } });
-		const args = { provider: "openai", id: "gpt-6.1-sol" };
+		const args = { provider: "vendor-b", id: "model-xl" };
 		expect(await call("set-advisor", args)).toMatchObject({ code: "failed", message: "the advisor did not start on that model; WATCHDOG.yml may pin its model" });
 		message = "turn the advisor on first; secret-token";
 		expect(await call("set-advisor", args)).toMatchObject({ code: "invalid_args", message: "turn the advisor on first, then pick its model" });
@@ -676,7 +676,7 @@ describe("set-advisor", () => {
 	test("validates the model before changing advisor state", async () => {
 		const calls: string[] = [];
 		await boot({}, { getState: () => ({ enabled: false, active: false, model: null, advisors: [] }), setEnabled: () => { calls.push("enabled"); }, setModel: () => { calls.push("model"); } });
-		expect((await call("set-advisor", { enabled: true, provider: "openai", id: "unavailable" })).code).toBe("invalid_args");
+		expect((await call("set-advisor", { enabled: true, provider: "vendor-b", id: "unavailable" })).code).toBe("invalid_args");
 		expect(calls).toEqual([]);
 	});
 
@@ -690,18 +690,18 @@ describe("set-advisor", () => {
 describe("set-model", () => {
 	test("switches to a model in the available list", async () => {
 		await boot();
-		const r = await call("set-model", { provider: "openai", id: "gpt-6.1-sol" });
-		expect(r).toMatchObject({ ok: true, result: { model: { provider: "openai", id: "gpt-6.1-sol" } } });
-		expect(host.setModelCalls.map(m => m.id)).toEqual(["gpt-6.1-sol"]);
-		expect((await info()).model).toEqual({ provider: "openai", id: "gpt-6.1-sol" });
+		const r = await call("set-model", { provider: "vendor-b", id: "model-xl" });
+		expect(r).toMatchObject({ ok: true, result: { model: { provider: "vendor-b", id: "model-xl" } } });
+		expect(host.setModelCalls.map(m => m.id)).toEqual(["model-xl"]);
+		expect((await info()).model).toEqual({ provider: "vendor-b", id: "model-xl" });
 		expect((await info()).thinkingLevels).toEqual(["off", "low", "high"]);
 	});
 
 	test("a model that is not available, and bad arguments, change nothing", async () => {
 		await boot();
-		expect((await call("set-model", { provider: "openai", id: "nope" })).code).toBe("invalid_args");
-		expect((await call("set-model", { provider: "nope", id: "gpt-6.1-sol" })).code).toBe("invalid_args");
-		for (const args of [{}, { provider: "openai" }, { id: "x" }, { provider: 1, id: "x" }, { provider: "", id: "x" }, { provider: "p", id: "x".repeat(129) }]) {
+		expect((await call("set-model", { provider: "vendor-b", id: "nope" })).code).toBe("invalid_args");
+		expect((await call("set-model", { provider: "nope", id: "model-xl" })).code).toBe("invalid_args");
+		for (const args of [{}, { provider: "vendor-b" }, { id: "x" }, { provider: 1, id: "x" }, { provider: "", id: "x" }, { provider: "p", id: "x".repeat(129) }]) {
 			expect((await call("set-model", args)).code).toBe("invalid_args");
 		}
 		expect(host.setModelCalls).toEqual([]);
@@ -710,7 +710,7 @@ describe("set-model", () => {
 	test("omp refusing (no API key) is failed", async () => {
 		await boot();
 		host.setModelResult = false;
-		const r = await call("set-model", { provider: "openai", id: "gpt-6.1-sol" });
+		const r = await call("set-model", { provider: "vendor-b", id: "model-xl" });
 		expect(r).toMatchObject({ ok: false, code: "failed" });
 		expect((await info()).model.id).toBe(MODEL_A.id);
 	});
@@ -718,7 +718,7 @@ describe("set-model", () => {
 	test("omp throwing is failed with a fixed message", async () => {
 		await boot();
 		host.setModelResult = "throw";
-		const r = await call("set-model", { provider: "openai", id: "gpt-6.1-sol" });
+		const r = await call("set-model", { provider: "vendor-b", id: "model-xl" });
 		expect(r).toMatchObject({ ok: false, code: "failed" });
 		expect(JSON.stringify(r)).not.toContain("secret");
 	});
@@ -726,7 +726,7 @@ describe("set-model", () => {
 	test("omp saying yes but keeping the model is failed", async () => {
 		await boot();
 		host.setModelResult = "ignore";
-		const r = await call("set-model", { provider: "openai", id: "gpt-6.1-sol" });
+		const r = await call("set-model", { provider: "vendor-b", id: "model-xl" });
 		expect(r).toMatchObject({ ok: false, code: "failed", message: "omp kept the previous model" });
 	});
 });
@@ -858,7 +858,7 @@ describe("serialization", () => {
 			setModel: () => { calls.push("model"); },
 		});
 		expect((await call("set-advisor", { enabled: true })).code).toBe("timeout");
-		expect((await call("set-advisor", { provider: "openai", id: "gpt-6.1-sol" })).code).toBe("mutation_pending");
+		expect((await call("set-advisor", { provider: "vendor-b", id: "model-xl" })).code).toBe("mutation_pending");
 		expect((await call("set-thinking", { level: "low" })).code).toBe("mutation_pending");
 		expect(calls).toEqual(["enabled"]);
 		expect(host.thinkingCalls).toEqual([]);
@@ -871,7 +871,7 @@ describe("serialization", () => {
 		const replies = await Promise.all([
 			c.request(frame("set-thinking", { level: "low" })),
 			c.request(frame("set-mode", { mode: "plan", action: "enter" })),
-			c.request(frame("set-model", { provider: "openai", id: "gpt-6.1-sol" })),
+			c.request(frame("set-model", { provider: "vendor-b", id: "model-xl" })),
 			c.request(frame("rename", { name: "after" })),
 		]);
 		expect(replies.every(r => r.ok === true)).toBe(true);

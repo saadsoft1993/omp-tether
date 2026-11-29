@@ -3,6 +3,10 @@
 All notable changes to `omp-session-control`. The wire protocol has its own number (`session-control/1`) and changes
 only by spec; see `docs/protocol/control-1.md` in the repository.
 
+## Unreleased
+
+- Test fixtures and protocol examples use neutral provider and model ids.
+
 ## 0.5.0 (2026-11-20)
 
 - Adds `set-advisor` and an `advisor` field in `session-info`: see and change a session's advisor (on/off, model) from the dashboard. Needs omp with `ctx.advisor`.

@@ -8,8 +8,8 @@ import { Client } from "./support/client";
 import { FakeHost, PLAN_OPTIONS } from "./support/fake-host";
 
 const TIERS = [
-	{ role: "default", provider: "anthropic", model: "claude-opus-5-5" },
-	{ role: "smol", provider: "anthropic", model: "claude-haiku-5-5", thinkingLevel: "low" },
+	{ role: "default", provider: "vendor-a", model: "model-large" },
+	{ role: "smol", provider: "vendor-a", model: "model-compact", thinkingLevel: "low" },
 ];
 
 let host: FakeHost;

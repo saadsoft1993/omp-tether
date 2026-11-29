@@ -45,8 +45,8 @@ export interface SessionApis {
 	modes?: boolean;
 }
 
-export const MODEL_A: FakeModel = { provider: "anthropic", id: "claude-opus-5-5", name: "Claude Opus 5.5", reasoning: true, thinking: { efforts: ["minimal", "low", "medium", "high"] } };
-export const MODEL_B: FakeModel = { provider: "openai", id: "gpt-6.1-sol", name: "GPT 6.1 Sol", reasoning: true, thinking: { efforts: ["low", "high"] } };
+export const MODEL_A: FakeModel = { provider: "vendor-a", id: "model-large", name: "Model Large", reasoning: true, thinking: { efforts: ["minimal", "low", "medium", "high"] } };
+export const MODEL_B: FakeModel = { provider: "vendor-b", id: "model-xl", name: "Model XL", reasoning: true, thinking: { efforts: ["low", "high"] } };
 export const MODEL_C: FakeModel = { provider: "local", id: "plain", name: "Plain" };
 
 /** omp's PlanReviewRequestedEvent. */

@@ -865,7 +865,7 @@ export default async function ompSessionControl(pi: ExtensionAPI): Promise<void>
 
 	/**
 	 * Brings `planReview` in line with the host's getPendingPlanReview, which is the authority: a delayed resolve for a
-	 * review that was replaced, a compaction approval, a review that opened before this plugin was bound. A review
+	 * review that was replaced, a compaction approval, a review that opened before the plugin bound to the session. A review
 	 * stays the same (content, openedAt) while its id does. Returns whether the review's id changed.
 	 */
 	const reconcilePlan = (c: ExtensionContext): boolean => {
@@ -2045,7 +2045,7 @@ export default async function ompSessionControl(pi: ExtensionAPI): Promise<void>
 		ctx = c;
 		selfDisabled = isSelfDisabled();
 		if (settings.warnings.length > 0 && !CONTROL_DIR) notifyOnce(settings.warnings[0] as string);
-		syncPlan(c); // a review that opened before this plugin was bound
+		syncPlan(c); // a review that opened before the plugin bound to the session
 		reconcile(reason);
 		return true;
 	};
