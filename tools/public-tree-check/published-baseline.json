@@ -1,0 +1,268 @@
+{
+	"comment": "Findings of the wording rules in file versions that are already published. Exact blob ids; never applies to the candidate tree. Regenerate with baseline_from_findings.py; the gate checks every entry.",
+	"classes": {
+		"C1": {
+			"reason": "published test fixtures named real model providers; HEAD uses neutral fakes"
+		},
+		"C2": {
+			"reason": "published protocol examples named real model providers; HEAD uses neutral examples"
+		},
+		"C3": {
+			"reason": "published test title used a phrase about model ids that the provenance rule matches; HEAD reworded"
+		}
+	},
+	"entries": [
+		{
+			"blob": "062d8763e187719071c966e4ff8f86bf354254c2",
+			"path": "docs/protocol/control-1.md",
+			"rule": "ai-name",
+			"class": "C2"
+		},
+		{
+			"blob": "0a3fdccdded823a09d3773ce1f576481a790f302",
+			"path": "plugins/omp-session-control/tests/unit/plan-review.test.ts",
+			"rule": "ai-name",
+			"class": "C1"
+		},
+		{
+			"blob": "0c7e86580708366209b9cc5ac1f7600d8c300842",
+			"path": "docs/protocol/control-1.md",
+			"rule": "ai-name",
+			"class": "C2"
+		},
+		{
+			"blob": "17ecef99f82ccc8dbceaaaf5dcc9c76af17f4ada",
+			"path": "docs/protocol/control-1.md",
+			"rule": "ai-name",
+			"class": "C2"
+		},
+		{
+			"blob": "198f5e4aec8eaf0776a1f5403d17cccec3fec8af",
+			"path": "plugins/omp-session-control/tests/unit/operations.test.ts",
+			"rule": "ai-name",
+			"class": "C1"
+		},
+		{
+			"blob": "198f5e4aec8eaf0776a1f5403d17cccec3fec8af",
+			"path": "plugins/omp-session-control/tests/unit/operations.test.ts",
+			"rule": "provenance",
+			"class": "C3"
+		},
+		{
+			"blob": "1de864e16a2ad1217005e141b701cd47e2a22309",
+			"path": "plugins/omp-session-control/tests/unit/support/fake-host.ts",
+			"rule": "ai-name",
+			"class": "C1"
+		},
+		{
+			"blob": "1ec1d76b61e637dc1dd19b82a0dbcd0f60b7dcee",
+			"path": "plugins/omp-session-control/tests/unit/session-commands.test.ts",
+			"rule": "ai-name",
+			"class": "C1"
+		},
+		{
+			"blob": "1f2732de1b37ab570cbd951a3ac49981c1438675",
+			"path": "plugins/omp-session-control/tests/unit/plan-review.test.ts",
+			"rule": "ai-name",
+			"class": "C1"
+		},
+		{
+			"blob": "352909c21fb250db87de095a59e4d327cf49771d",
+			"path": "plugins/omp-session-control/tests/unit/session-commands.test.ts",
+			"rule": "ai-name",
+			"class": "C1"
+		},
+		{
+			"blob": "4c3cbef505a416b61614a8408beb4e283b8bc3c2",
+			"path": "plugins/omp-session-control/tests/unit/support/fake-host.ts",
+			"rule": "ai-name",
+			"class": "C1"
+		},
+		{
+			"blob": "4e09ed6b4edf04a472a4771cc2967417bd764163",
+			"path": "plugins/omp-session-control/tests/unit/support/fake-host.ts",
+			"rule": "ai-name",
+			"class": "C1"
+		},
+		{
+			"blob": "50bc5a75b357e6d95902cfcd91083e48bbc0ba61",
+			"path": "plugins/omp-session-control/tests/unit/session-commands.test.ts",
+			"rule": "ai-name",
+			"class": "C1"
+		},
+		{
+			"blob": "586bce7319e324c9c26fdf94ca43139f21199b79",
+			"path": "plugins/omp-session-control/tests/unit/operations.test.ts",
+			"rule": "ai-name",
+			"class": "C1"
+		},
+		{
+			"blob": "586bce7319e324c9c26fdf94ca43139f21199b79",
+			"path": "plugins/omp-session-control/tests/unit/operations.test.ts",
+			"rule": "provenance",
+			"class": "C3"
+		},
+		{
+			"blob": "5c09c8fe8bc3683bfac04d66fbf920704c866ade",
+			"path": "docs/protocol/control-1.md",
+			"rule": "ai-name",
+			"class": "C2"
+		},
+		{
+			"blob": "5eb562c87241e1cf8ea817f91c823fcf18304c79",
+			"path": "plugins/omp-session-control/tests/unit/operations.test.ts",
+			"rule": "ai-name",
+			"class": "C1"
+		},
+		{
+			"blob": "5eb562c87241e1cf8ea817f91c823fcf18304c79",
+			"path": "plugins/omp-session-control/tests/unit/operations.test.ts",
+			"rule": "provenance",
+			"class": "C3"
+		},
+		{
+			"blob": "5f1229796466f7db93ce78e79c3e9ce2002033cc",
+			"path": "plugins/omp-session-control/tests/unit/session-commands.test.ts",
+			"rule": "ai-name",
+			"class": "C1"
+		},
+		{
+			"blob": "67e44ae109b4359c53064a432ac912dfb68ecd5e",
+			"path": "docs/protocol/control-1.md",
+			"rule": "ai-name",
+			"class": "C2"
+		},
+		{
+			"blob": "6d4719c1d14283d8947a0921dc1b855ba5ace81e",
+			"path": "docs/protocol/control-1.md",
+			"rule": "ai-name",
+			"class": "C2"
+		},
+		{
+			"blob": "76ccaed24aca73db2eaebbf24191b6c52fa7fab0",
+			"path": "plugins/omp-session-control/tests/unit/plan-review.test.ts",
+			"rule": "ai-name",
+			"class": "C1"
+		},
+		{
+			"blob": "7720266b274d0bbab2f43c058c109ed9692716a4",
+			"path": "plugins/omp-session-control/tests/unit/session-commands.test.ts",
+			"rule": "ai-name",
+			"class": "C1"
+		},
+		{
+			"blob": "776447354570195576bcc914d2401436d965490b",
+			"path": "plugins/omp-session-control/tests/unit/session-commands.test.ts",
+			"rule": "ai-name",
+			"class": "C1"
+		},
+		{
+			"blob": "7acc90bced261c2bf3293e009abc61ba52415abb",
+			"path": "docs/protocol/control-1.md",
+			"rule": "ai-name",
+			"class": "C2"
+		},
+		{
+			"blob": "7bfa447a118d9e92fa49b6af1c439a421df9a0cf",
+			"path": "docs/protocol/control-1.md",
+			"rule": "ai-name",
+			"class": "C2"
+		},
+		{
+			"blob": "83d682051e879093c0d0da16d1dfe511234c2089",
+			"path": "plugins/omp-session-control/tests/unit/session-commands.test.ts",
+			"rule": "ai-name",
+			"class": "C1"
+		},
+		{
+			"blob": "95ad3611ff7037de203810e24787fd519a475dc7",
+			"path": "docs/protocol/control-1.md",
+			"rule": "ai-name",
+			"class": "C2"
+		},
+		{
+			"blob": "95e547d277eba6d555cb525a2431cc33d25fc747",
+			"path": "plugins/omp-session-control/tests/unit/session-commands.test.ts",
+			"rule": "ai-name",
+			"class": "C1"
+		},
+		{
+			"blob": "998dd809ce91e82b82430af9e01e88e620eb6d9d",
+			"path": "plugins/omp-session-control/tests/unit/operations.test.ts",
+			"rule": "ai-name",
+			"class": "C1"
+		},
+		{
+			"blob": "998dd809ce91e82b82430af9e01e88e620eb6d9d",
+			"path": "plugins/omp-session-control/tests/unit/operations.test.ts",
+			"rule": "provenance",
+			"class": "C3"
+		},
+		{
+			"blob": "9d111eb233940152e4496e6999ac8c021fe0a785",
+			"path": "plugins/omp-session-control/tests/unit/plan-review.test.ts",
+			"rule": "ai-name",
+			"class": "C1"
+		},
+		{
+			"blob": "a0011f867f7e4d05bb88880e9ca73e0df8404b61",
+			"path": "plugins/omp-session-control/tests/unit/session-commands.test.ts",
+			"rule": "ai-name",
+			"class": "C1"
+		},
+		{
+			"blob": "a7018a2664845425db7ae1d5642a9bc53b31f9d8",
+			"path": "plugins/omp-session-control/tests/unit/support/fake-host.ts",
+			"rule": "ai-name",
+			"class": "C1"
+		},
+		{
+			"blob": "b843f163b8b366f374342a525867d3a297bea630",
+			"path": "plugins/omp-session-control/tests/unit/session-commands.test.ts",
+			"rule": "ai-name",
+			"class": "C1"
+		},
+		{
+			"blob": "b9a2d2f94f2a7f28b19fdf659b403e0496c1f68a",
+			"path": "plugins/omp-session-control/tests/unit/support/fake-host.ts",
+			"rule": "ai-name",
+			"class": "C1"
+		},
+		{
+			"blob": "c8be9e83bfe11a39fbf144440ae6b38c80679833",
+			"path": "plugins/omp-session-control/tests/unit/session-commands.test.ts",
+			"rule": "ai-name",
+			"class": "C1"
+		},
+		{
+			"blob": "ce92105d291f84a4fab9fc40a65632572a62bcc9",
+			"path": "docs/protocol/control-1.md",
+			"rule": "ai-name",
+			"class": "C2"
+		},
+		{
+			"blob": "cf5c7976a9948607c56e6506918c5f9b071410b6",
+			"path": "docs/protocol/control-1.md",
+			"rule": "ai-name",
+			"class": "C2"
+		},
+		{
+			"blob": "dc76c628e1a5d1e073c143a42e82202c180a57f3",
+			"path": "plugins/omp-session-control/tests/unit/session-commands.test.ts",
+			"rule": "ai-name",
+			"class": "C1"
+		},
+		{
+			"blob": "e98e576686c3259aa549fe114506eeb0b5ffbc29",
+			"path": "plugins/omp-session-control/tests/unit/plan-review.test.ts",
+			"rule": "ai-name",
+			"class": "C1"
+		},
+		{
+			"blob": "ffbd32ab77d8aa698c60c11b36fce23e65b81a31",
+			"path": "plugins/omp-session-control/tests/unit/plan-review.test.ts",
+			"rule": "ai-name",
+			"class": "C1"
+		}
+	]
+}
