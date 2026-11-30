@@ -68,10 +68,14 @@ def entries_of(repo: Path, commit: str, allow: list, deny: list) -> dict[str, tu
     return out
 
 
-def published_blob_ids(repo: Path, remote: str) -> set[str]:
-    """Blob ids reachable from the heads and tags the remote lists right now. Publication is decided by blob, never by
-    the commit a finding is labelled with. Raises RuntimeError when the remote cannot be read or lists a commit that is
-    not present locally (run `git fetch` first)."""
+def is_shallow(repo: Path) -> bool:
+    r = subprocess.run(["git", "-C", str(repo), "rev-parse", "--is-shallow-repository"], capture_output=True, text=True)
+    return r.stdout.strip() != "false"
+
+
+def published_tips(repo: Path, remote: str) -> list[str]:
+    """The commits the remote's heads and tags point at right now (`git ls-remote`). Raises RuntimeError when the remote
+    cannot be read, lists nothing, or lists a commit that is not present locally (run `git fetch` first)."""
     r = subprocess.run(
         ["git", "-C", str(repo), "ls-remote", "--heads", "--tags", remote], capture_output=True, text=True
     )
@@ -83,24 +87,39 @@ def published_blob_ids(repo: Path, remote: str) -> set[str]:
     for sha in tips:
         if subprocess.run(["git", "-C", str(repo), "cat-file", "-e", sha], capture_output=True).returncode != 0:
             raise RuntimeError(f"{remote} lists {sha[:10]}, which is not in this clone: run git fetch {remote}")
-    objs = subprocess.run(
-        ["git", "-C", str(repo), "rev-list", "--objects", "--stdin"],
+    return tips
+
+
+def _reachable(repo: Path, tips: list[str], *args: str) -> list[str]:
+    out = subprocess.run(
+        ["git", "-C", str(repo), "rev-list", *args, "--stdin"],
         input="\n".join(tips) + "\n",
         capture_output=True,
         text=True,
     )
-    if objs.returncode != 0:
-        raise RuntimeError(f"git rev-list --objects: {objs.stderr.strip()}")
-    return {ln.split(" ", 1)[0] for ln in objs.stdout.splitlines() if ln.strip()}
+    if out.returncode != 0:
+        raise RuntimeError(f"git rev-list: {out.stderr.strip()}")
+    return [ln for ln in out.stdout.splitlines() if ln.strip()]
+
+
+def published_blob_ids(repo: Path, remote: str) -> set[str]:
+    """Blob ids reachable from the heads and tags the remote lists right now. Publication is decided by blob, never by
+    the commit a finding is labelled with."""
+    return {ln.split(" ", 1)[0] for ln in _reachable(repo, published_tips(repo, remote), "--objects")}
+
+
+def published_commit_ids(repo: Path, remote: str) -> set[str]:
+    """Commits reachable from the heads and tags the remote lists right now. Fails closed in a shallow clone, where
+    reachability cannot be proven."""
+    if is_shallow(repo):
+        raise RuntimeError("published commits cannot be determined in a shallow clone: use a full clone")
+    return set(_reachable(repo, published_tips(repo, remote)))
 
 
 def baseline_problems(repo: Path, commit: str, baseline: Baseline, remote: str) -> list[str]:
     """Gate rules 3 and 4 for the baseline: shallow clones fail closed, no listed blob is in the candidate tree, and
     every listed blob is published."""
-    shallow = subprocess.run(
-        ["git", "-C", str(repo), "rev-parse", "--is-shallow-repository"], capture_output=True, text=True
-    ).stdout.strip()
-    if shallow != "false":
+    if is_shallow(repo):
         return ["the baseline cannot be verified in a shallow clone: use a full clone"]
     problems = []
     tree = {e.sha for e in ls_tree(str(repo), commit)}
@@ -124,7 +143,8 @@ def main() -> int:
     ap.add_argument(
         "--identity",
         action="append",
-        help="an allowed author and committer identity, as 'Name <email>' (repeatable; the first one signs the export)",
+        help="'Name <email>' (repeatable). The first is the identity for new commits and signs the export; any further "
+        "one is accepted only on commits already reachable from --published-remote's heads and tags",
     )
     ap.add_argument("--commit", default="HEAD")
     ap.add_argument("--private-terms", type=Path)
@@ -175,8 +195,23 @@ def main() -> int:
     tmp = Path(tempfile.mkdtemp(prefix="omp-public-gate."))
     try:
         idents = tmp / "identities.txt"
-        idents.write_text("".join(f"{i}\n" for i in identities))
+        idents.write_text(f"{identity}\n")
         check_opts = ["--allowlist", str(args.allowlist), "--identities", str(idents)]
+        legacy_opts: list[str] = []
+        identities_ok = True
+        if len(identities) > 1:
+            print("== published commits (for the extra identities)")
+            try:
+                published = published_commit_ids(repo, args.published_remote)
+            except RuntimeError as exc:
+                print(f"FAIL {exc}")
+                identities_ok = False
+            else:
+                extra = tmp / "published-identities.txt"
+                extra.write_text("".join(f"{i}\n" for i in identities[1:]))
+                commits_file = tmp / "published-commits.txt"
+                commits_file.write_text("".join(f"{c}\n" for c in sorted(published)))
+                legacy_opts = ["--published-identities", str(extra), "--published-commits", str(commits_file)]
         for flag, value in (
             ("--private-terms", args.private_terms),
             ("--binary-allow", args.binary_allow),
@@ -202,10 +237,10 @@ def main() -> int:
                     baseline_ok = False
             baseline_opts = ["--baseline", str(args.baseline), "--baseline-strict"]
 
-        ok = baseline_ok
+        ok = baseline_ok and identities_ok
         ok = (
             run(
-                [*checker, str(repo), "--commit", commit, *check_opts, *baseline_opts],
+                [*checker, str(repo), "--commit", commit, *check_opts, *legacy_opts, *baseline_opts],
                 "tree and history of the repository",
             )
             and ok

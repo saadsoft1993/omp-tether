@@ -425,6 +425,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--allowlist", required=True, help="file with one allowed path glob per line")
     ap.add_argument("--identities", required=True, help="file with one allowed 'Name <email>' per line")
     ap.add_argument(
+        "--published-identities",
+        help="file with one further 'Name <email>' per line, accepted only on the commits listed in --published-commits",
+    )
+    ap.add_argument(
+        "--published-commits", help="file with one commit sha per line: the commits already published (full shas)"
+    )
+    ap.add_argument(
         "--private-terms", help="file of private regexes (hostnames, tailnet name); keep it outside the repo"
     )
     ap.add_argument("--allow-email", action="append", default=[], help="email that may appear in content (repeatable)")
@@ -457,8 +464,13 @@ def main(argv: list[str] | None = None) -> int:
         if not identities:
             print("error: identity allowlist is empty", file=sys.stderr)
             return 2
+        legacy = set(load_lines(args.published_identities))
+        published_commits = set(load_lines(args.published_commits))
+        if legacy and not published_commits:
+            print("error: --published-identities needs --published-commits", file=sys.stderr)
+            return 2
         emails = {a.lower() for a in args.allow_email} | {
-            m.group(1).lower() for i in identities if (m := re.search(r"<([^>]+)>", i))
+            m.group(1).lower() for i in identities | legacy if (m := re.search(r"<([^>]+)>", i))
         }
         rules = build_rules(load_lines(args.private_terms))
         exempt: dict[str, list[re.Pattern]] = {}
@@ -512,6 +524,8 @@ def main(argv: list[str] | None = None) -> int:
                 continue
             probe = Report(report.show)
             scan_blob(probe, f"{where}:{shown}", e.path, reader.read(e.sha), rules_here(e.path), emails, binary_ok)
+            for where_w, n in probe.warns.items():
+                report.warns[where_w] = report.warns.get(where_w, 0) + n
             for line in probe.fails:
                 entry = baseline.entries.get((e.sha, line.split()[1]))
                 if entry is None:
@@ -538,7 +552,7 @@ def main(argv: list[str] | None = None) -> int:
             sha, author, committer, body = [*head.split("\0", 3), "", "", ""][:4]
             short = sha[:10]
             for who in {author, committer}:
-                if who not in identities:
+                if who not in identities and not (who in legacy and sha in published_commits):
                     report.fail(
                         f"commit {short}",
                         "identity",

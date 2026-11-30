@@ -6,8 +6,9 @@
 #   scripts/check-public.sh [--commit REF]
 #
 # Environment:
-#   PUBLIC_IDENTITY       'Name <email>' every commit must carry (default: git's configured user)
-#   PUBLIC_IDENTITY_EXTRA a second allowed 'Name <email>' (the history carries two identities; the first signs the export)
+#   PUBLIC_IDENTITY       'Name <email>' every new commit must carry; it also signs the export (default: git's configured user)
+#   PUBLIC_IDENTITY_EXTRA a second 'Name <email>', accepted only on commits already reachable from the PUBLISHED_REMOTE's heads and
+#                         tags (older history); fails closed in a shallow clone or when the remote cannot be read
 #   PRIVATE_TERMS_FILE    optional file of private regexes (hostnames, other workspaces' names), kept outside the repo
 #   BINARY_ALLOW_FILE     optional file of reviewed binary paths
 #   EXEMPT_FILE           per-file exemptions of the content rules (default: tools/public-tree-check/exemptions.json, committed:

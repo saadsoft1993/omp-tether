@@ -280,25 +280,112 @@ class GateWithBaseline(tt.Base):
 
 
 class GateIdentities(tt.Base):
-    def test_a_second_identity_is_accepted_when_listed(self) -> None:
+    """A second identity is accepted on published commits only; new commits carry the primary identity."""
+
+    EXTRA = "Second Author <second@example.com>"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.remote = self.tmp / "remote.git"
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(self.remote)], check=True, env=tt.GIT_ENV)
+        self.repo.git("remote", "add", "pub", str(self.remote))
+
+    def commit_as_extra(self, rel: str, message: str) -> None:
+        self.repo.write(rel, "export const ok = true;\n")
+        self.repo.git("add", "-A", "-f")
+        env = {
+            **tt.GIT_ENV,
+            "GIT_AUTHOR_NAME": "Second Author",
+            "GIT_AUTHOR_EMAIL": "second@example.com",
+            "GIT_COMMITTER_NAME": "Second Author",
+            "GIT_COMMITTER_EMAIL": "second@example.com",
+        }
+        subprocess.run(
+            ["git", "-C", str(self.repo.root), "commit", "-q", "-m", message], env=env, check=True, capture_output=True
+        )
+
+    def gate(self, *identities: str, repo: Path | None = None) -> subprocess.CompletedProcess:
+        cmd = [
+            sys.executable,
+            str(tt.GATE),
+            "--repo",
+            str(repo or self.repo.root),
+            "--allowlist",
+            str(self.allow),
+            "--published-remote",
+            "pub",
+        ]
+        for i in identities:
+            cmd += ["--identity", i]
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+
+    def need_gitleaks(self) -> None:
         if not tt.have_gitleaks():
             self.skipTest("gitleaks is required for this scenario")
-        self.repo.write("plugins/p/src/a.ts", "export const ok = true;\n")
-        self.repo.git("add", "-A", "-f")
-        env = {**tt.GIT_ENV, "GIT_AUTHOR_EMAIL": "second@example.com", "GIT_COMMITTER_EMAIL": "second@example.com"}
+
+    def test_an_old_published_commit_with_the_extra_identity_passes(self) -> None:
+        self.need_gitleaks()
+        self.commit_as_extra("plugins/p/src/a.ts", "Old")
+        self.repo.git("push", "-q", "pub", "main")
+        self.repo.write("plugins/p/src/b.ts", "export const b = 1;\n")
+        self.repo.commit("New, primary identity")
+        r = self.gate(tt.IDENTITY, self.EXTRA)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_a_new_commit_with_the_extra_identity_fails(self) -> None:
+        self.need_gitleaks()
+        self.repo.git("push", "-q", "pub", "main")
+        self.commit_as_extra("plugins/p/src/a.ts", "New, extra identity")
+        r = self.gate(tt.IDENTITY, self.EXTRA)
+        self.assertNotEqual(r.returncode, 0, r.stdout)
+        self.assertIn("identity", r.stdout)
+
+    def test_without_the_extra_identity_the_old_commit_fails(self) -> None:
+        self.need_gitleaks()
+        self.commit_as_extra("plugins/p/src/a.ts", "Old")
+        self.repo.git("push", "-q", "pub", "main")
+        r = self.gate(tt.IDENTITY)
+        self.assertNotEqual(r.returncode, 0, r.stdout)
+
+    def test_a_missing_remote_fails_closed_when_an_extra_identity_is_given(self) -> None:
+        self.need_gitleaks()
+        self.commit_as_extra("plugins/p/src/a.ts", "Old")
+        self.repo.git("remote", "remove", "pub")
+        r = self.gate(tt.IDENTITY, self.EXTRA)
+        self.assertNotEqual(r.returncode, 0, r.stdout)
+
+    def test_a_shallow_clone_fails_closed_when_an_extra_identity_is_given(self) -> None:
+        self.need_gitleaks()
+        self.commit_as_extra("plugins/p/src/a.ts", "Old")
+        self.repo.git("push", "-q", "pub", "main")
+        clone = self.tmp / "shallow"
         subprocess.run(
-            ["git", "-C", str(self.repo.root), "commit", "-q", "-m", "Add"], env=env, check=True, capture_output=True
+            ["git", "clone", "-q", "--depth", "1", f"file://{self.remote}", str(clone)], check=True, env=tt.GIT_ENV
         )
-        base = [sys.executable, str(tt.GATE), "--repo", str(self.repo.root), "--allowlist", str(self.allow)]
-        one = subprocess.run([*base, "--identity", tt.IDENTITY], capture_output=True, text=True, timeout=300)
-        self.assertNotEqual(one.returncode, 0, one.stdout)
-        both = subprocess.run(
-            [*base, "--identity", tt.IDENTITY, "--identity", "Example Author <second@example.com>"],
-            capture_output=True,
-            text=True,
-            timeout=300,
+        subprocess.run(["git", "-C", str(clone), "remote", "rename", "origin", "pub"], check=True, env=tt.GIT_ENV)
+        r = self.gate(self.EXTRA, tt.IDENTITY, repo=clone)
+        self.assertNotEqual(r.returncode, 0, r.stdout)
+        self.assertIn("shallow", r.stdout)
+
+
+class HistoricalWarnings(tt.Base):
+    def test_a_historical_agent_word_warning_is_reported_with_and_without_a_baseline(self) -> None:
+        self.repo.write(PATH, "// the agent writes here\n")
+        self.repo.commit("Add")
+        self.repo.write(PATH, "export const ok = true;\n")
+        self.repo.commit("Clean")
+        rc, plain = self.check()
+        self.assertEqual(rc, 0, plain)
+        self.assertIn("warn agent-word", plain)
+        f = self.tmp / "baseline.json"
+        f.write_text(json.dumps(data()))
+        rc, with_baseline = self.check("--baseline", str(f))
+        self.assertEqual(rc, 0, with_baseline)
+        self.assertIn("warn agent-word", with_baseline)
+        self.assertEqual(
+            [ln for ln in plain.splitlines() if ln.startswith("warn")],
+            [ln for ln in with_baseline.splitlines() if ln.startswith("warn")],
         )
-        self.assertEqual(both.returncode, 0, both.stdout + both.stderr)
 
 
 if __name__ == "__main__":
