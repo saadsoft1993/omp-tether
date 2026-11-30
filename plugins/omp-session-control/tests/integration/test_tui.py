@@ -29,6 +29,8 @@ import omp_scratch as kit
 OMP = kit.find_omp()
 BUN = kit.find_bun()
 IDLE_MS = 3000
+PLAN_MARKER = "PLAN-MARKER-7f3a"
+PROBE_PLAN = f"# Probe plan\n\n1. one step {PLAN_MARKER}\n2. another step\n"
 SECOND_IDLE_MS = 5000
 SUITE = PLUGIN / "tests" / "conformance" / "suite.ts"
 NEEDS = unittest.skipUnless(OMP and BUN, "omp and bun are required (OMP_BIN, BUN_BIN)")
@@ -549,35 +551,58 @@ class SessionControlInRealOmp(unittest.TestCase):
         self.assertEqual(len(files), 1)
         local = files[0].with_suffix("") / "local"
         local.mkdir(parents=True, exist_ok=True)
-        (local / "probe-plan.md").write_text("# Probe plan\n\n1. one step\n2. another step\n", encoding="utf-8")
+        (local / "probe-plan.md").write_text(PROBE_PLAN, encoding="utf-8")
         return self.open_review(previous)
+
+    def saved_plans(self) -> list[Path]:
+        """Files in the session's working directory that hold the probe plan (what the review's Save wrote)."""
+        return [f for f in self.scratch.repo.iterdir() if f.is_file() and f.read_text(encoding="utf-8") == PROBE_PLAN]
+
+    def execution_prompt_sent(self, compacted: bool = False) -> bool:
+        """The approved plan was sent to the live session as the execution prompt (after a compaction, if asked)."""
+        entries = self.live_entries()
+        compactions = [i for i, e in enumerate(entries) if e.get("type") == "compaction"]
+        marked = [i for i, e in enumerate(entries) if e.get("type") == "message" and PLAN_MARKER in json.dumps(e)]
+        return bool(marked and (not compacted or (compactions and max(marked) > max(compactions))))
 
     def provider_calls(self) -> int:
         calls = self.scratch.root / "provider-calls.jsonl"
         return len(calls.read_text().splitlines()) if calls.exists() else 0
 
-    def test_77_save_follows_the_host_then_compact_approves(self) -> None:
+    def test_77_save_writes_the_plan_then_compact_executes_it(self) -> None:
         review = self.open_plan_review()
         before = (self.reg()["sessionId"], self.reg()["generation"])
+        self.assertEqual(self.saved_plans(), [])
         self.assertEqual(self.op("plan-answer", {"reviewId": review["reviewId"], "choice": "save"}), {"accepted": True})
+        kit.wait_for(self.saved_plans, timeout=20, what="the plan file written by Save")
         if self.omp_version >= (19, 0):
-            # omp 19 writes the plan to its default file name and keeps the review open and answerable
+            # omp 19 keeps the review open and answerable
             time.sleep(2)
             self.assertEqual(self.reg()["planReview"]["reviewId"], review["reviewId"])
             self.assertEqual(self.read_plan()["reviewId"], review["reviewId"])
             self.assertEqual((self.reg()["sessionId"], self.reg()["generation"]), before)
-            self.assertEqual(
-                self.op("plan-answer", {"reviewId": review["reviewId"], "choice": "compact"}), {"accepted": True}
-            )
-            kit.wait_for(
-                lambda: self.reg() and self.reg()["planReview"] is None, timeout=30, what="the review to close"
-            )
         else:
-            # omp 18.19 writes the plan, leaves plan mode and clears into a new session: the review is gone
+            # omp 18.19 leaves plan mode and clears into a new session: the review is gone, so open another
             kit.wait_for(
                 lambda: self.reg() and self.reg()["planReview"] is None, timeout=30, what="the review to close"
             )
             kit.wait_for(lambda: (self.reg() or {}).get("generation") != before[1], timeout=30, what="the new session")
+            review = self.open_plan_review()
+            before = (self.reg()["sessionId"], self.reg()["generation"])
+        self.assertFalse(self.execution_prompt_sent())
+        self.assertEqual(
+            self.op("plan-answer", {"reviewId": review["reviewId"], "choice": "compact"}), {"accepted": True}
+        )
+        kit.wait_for(lambda: self.reg() and self.reg()["planReview"] is None, timeout=30, what="the review to close")
+        # the approved plan reaches the session as the execution prompt. omp 19 compacts even this short context, and
+        # the prompt must come after the compaction; omp 18.19 finds nothing to compact in it and executes anyway.
+        compacted = self.omp_version >= (19, 0)
+        kit.wait_for(
+            lambda: self.execution_prompt_sent(compacted), timeout=60, what="the execution prompt after compact"
+        )
+        kit.wait_for(lambda: self.snapshot()["busy"] is False, timeout=30, what="the execution turn to end")
+        self.assertEqual((self.reg()["sessionId"], self.reg()["generation"]), before)
+        self.assertFalse(self.op("session-info")["mode"]["plan"])
         self.assertTrue(self.omp.alive())
 
     def test_78_keep_approval_executes_in_the_same_session(self) -> None:
