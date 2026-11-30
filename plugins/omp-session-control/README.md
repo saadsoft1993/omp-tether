@@ -17,7 +17,7 @@ renaming inside the session, from 0.2.0 shows a pending plan review and answers 
 - **A documented protocol.** [`docs/protocol/control-1.md`](../../docs/protocol/control-1.md) specifies it, and a
   conformance suite checks any implementation against it, so you can write your own client.
 
-Supported: macOS and Linux, with omp 18.18.0 or newer (tested on 18.18.0 and 18.19.0; omp 19.0.0 is untested, see `docs/compat.md`). Plan review needs an omp that has `ctx.getPendingPlanReview` and `ctx.resolvePlanReview` (18.19.0 does); on an older omp the other operations work and the plan operations are simply not offered. Not supported: Windows (omp uses named pipes
+Supported: macOS and Linux, with omp 18.18.0 or newer (tested on 18.19.0 and 19.0.0 with the real-omp integration suite, which needs 18.19 or newer; see `docs/compat.md`). Plan review needs an omp that has `ctx.getPendingPlanReview` and `ctx.resolvePlanReview` (18.19.0 and 19.0.0 do); on an older omp the other operations work and the plan operations are simply not offered. Not supported: Windows (omp uses named pipes
 there; this extension uses Unix sockets).
 
 ## Install
@@ -79,7 +79,7 @@ omp plugin config delete omp-session-control controlDir     # only if you had se
 | `abort` | Stops the running turn, like pressing Esc. Does nothing when idle |
 | `rename` | Sets the session name (1 to 120 characters; control and invisible characters are refused) |
 | `plan-review` | While a plan review is open in the terminal: its title, plan file path, choices, execution tiers and the **full text of the plan as proposed**, in chunks |
-| `plan-answer` | Answers that review as if you had picked the choice in the terminal: approve and execute, approve and compact, approve and keep context, refine (with feedback) or save and quit |
+| `plan-answer` | Answers that review as if you had picked the choice in the terminal: approve and execute, approve and compact, approve and keep context, refine (with feedback) or save (omp 18.19 then leaves plan mode and starts a new session; omp 19 writes the file and keeps the review open) |
 | `plan-notes` | Approves a plan and, once its execution prompt is admitted, sends the supplied notes; status is in `session-info.planNotes` |
 | `ask-review` | Returns the current question's raw HTML form or legacy questions, capped at 32 KiB of serialized UTF-8 |
 | `ask-answer` | Sends a message only if the supplied question ID still matches the open question |

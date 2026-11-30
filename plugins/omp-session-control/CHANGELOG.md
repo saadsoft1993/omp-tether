@@ -6,6 +6,13 @@ only by spec; see `docs/protocol/control-1.md` in the repository.
 ## Unreleased
 
 - Test fixtures and protocol examples use neutral provider and model ids.
+- Tested on omp 19.0.0: the whole real-omp integration suite passes on 19.0.0 and 18.19.0 (no change to the extension
+  itself). The one failing test (`test_70`) re-sent a plan answer right after `execute`, inside the window in which the
+  plugin refuses changes with `busy` while omp commits the new session (about 30 ms on 19.0.0); it now waits that out.
+- The integration suite also answers a review with `save`, `compact` and `keep`. omp 19.0.0 keeps a review open after
+  `save`; omp 18.19.0 closes it and clears into a new session. Documented in `docs/protocol/control-1.md` and
+  `docs/compat.md`.
+- 18.18.x is no longer listed as tested: the integration suite needs 18.19 or newer.
 
 ## 0.5.0 (2026-11-20)
 

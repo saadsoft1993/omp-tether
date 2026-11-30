@@ -22,10 +22,11 @@
 	"plugins": {
 		"omp-session-control": {
 			"version": "0.5.0",
-			"ompTested": ["18.18.0", "18.19.0"],
+			"ompTested": ["18.19.0", "19.0.0"],
 			"extensionId": "extension-module:omp-session-control",
 			"protocols": ["session-control/1"],
 			"platforms": ["darwin", "linux"],
+			"note": "The real-omp integration suite needs omp 18.19 or newer (plan notes, compaction), so 18.18.x is not listed as tested; the extension still loads there. omp 19.0.0 keeps a plan review open after `save`; omp 18.19.0 closes it and clears into a new session. See docs/compat.md.",
 			"ompApi": [
 				"ExtensionAPI.on: session_start, session_switch, session_branch, session_shutdown",
 				"ExtensionAPI.registerCommand",

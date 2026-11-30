@@ -69,7 +69,7 @@ make check           # the same plus the maintainer's publication gate (clean tr
 make help            # the individual targets
 ```
 
-Needs Bun 1.4.4 or newer, Python 3.10 or newer, ruff, shellcheck, and omp (18.18.x) for the integration test and the gate. `make test-memory` installs the published Mnemopi library (`@oh-my-pi/pi-mnemopi`) into a scratch directory once (network) and compares `vendor/` with the upstream development checkout when `OMP_MEMORY_SOURCE_DIR` names one, and says what it skipped when not. Tests run
+Needs Bun 1.4.4 or newer, Python 3.10 or newer, ruff, shellcheck, and omp (19.0.0; `omp-session-control`'s integration suite needs 18.19 or newer) for the integration test and the gate. `make test-memory` installs the published Mnemopi library (`@oh-my-pi/pi-mnemopi`) into a scratch directory once (network) and compares `vendor/` with the upstream development checkout when `OMP_MEMORY_SOURCE_DIR` names one, and says what it skipped when not. Tests run
 in scratch homes on random ports and never touch your real omp profile. How to set up, what a pull request needs and how to report
 a problem: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 

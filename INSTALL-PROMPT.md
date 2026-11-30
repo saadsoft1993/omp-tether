@@ -16,7 +16,7 @@ Step 1. Ask me first, in one form, with these defaults:
 - Optional third parties, all off by default, one line each: Tailscale (reach the dashboard and relay from my other devices), ntfy push alerts (ntfy.sh or my own server), heartbeat monitor URL (e.g. healthchecks.io), herdr or tmux (start sessions from the dashboard), self-hosted Hindsight memory server with omp-hindsight-guard.
 Do nothing until I answer. Never configure anything that sends data off this machine unless I chose it and gave you the value.
 
-Step 2. Check `omp --version` (tested: omp-session-control on 18.18.0 and 18.19.0; omp-services on 18.18.0, 18.19.0 and 19.0.0; omp-private-relay, omp-dashboard and omp-memory on 18.18.0, 18.18.3 and 19.0.0; omp-workflow on 19.0.0; on another version tell me which pieces are untested and ask), Python 3.10+, git, and Bun 1.4.4+ if I chose the dashboard or omp-memory. Report anything missing; don't install system packages without asking.
+Step 2. Check `omp --version` (tested: omp-session-control on 18.19.0 and 19.0.0; omp-services on 18.18.0, 18.19.0 and 19.0.0; omp-private-relay, omp-dashboard and omp-memory on 18.18.0, 18.18.3 and 19.0.0; omp-workflow on 19.0.0; on another version tell me which pieces are untested and ask), Python 3.10+, git, and Bun 1.4.4+ if I chose the dashboard or omp-memory. Report anything missing; don't install system packages without asking.
 
 Step 3. `omp plugin marketplace add saadsoft1993/omp-tether`, then `omp plugin install <name>@omp-tether` for each chosen plugin, plus `omp-workflow@omp-tether` if I chose the workflow pack. Plugin commands are not on PATH: get each plugin's directory from `omp plugin list --json` and run `<dir>/bin/<command>`. Tell me to restart running omp sessions afterwards.
 

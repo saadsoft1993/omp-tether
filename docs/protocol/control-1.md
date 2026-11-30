@@ -267,8 +267,12 @@ Any other argument problem is `invalid_args`. Then the plugin calls the host's `
 retried; result `{"accepted": true}`. When the review is closed, was replaced by another `reviewId`, the choice is
 disabled, or the host returns false for any reason, the code is `not_accepted` and nothing changed. **`accepted` means
 the terminal took the pick, not that what follows worked**: writing, compaction and execution happen afterwards and can
-still fail. An approval starts executing the plan in that session; `save` writes the plan to its default file, leaves
-plan mode and clears into a new session (the omp process keeps running).
+still fail. An approval starts executing the plan in that session. `save` writes the plan to its default file; what the
+terminal does next is the host's: omp 18.19 leaves plan mode and clears into a new session (the omp process keeps
+running), omp 19.0.0 keeps the review open and still answerable, so the registry's `planReview` stays set. A client MUST
+NOT assume that `save` closes the review. `execute` clears the context into a new session a moment after the pick (about
+30 ms on omp 19.0.0); until that commits, changing operations are refused with `busy` (see "A session replacement is
+held back…" below), so an answer sent again right after `execute` can get `busy` once and then `not_accepted`.
 
 ### Session commands
 

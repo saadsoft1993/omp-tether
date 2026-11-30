@@ -18,7 +18,19 @@ against a new omp release before adding that release to `tested`.
 
 ### `omp-session-control`
 
-Tested with omp 18.18.0 and 18.19.0. The omp 19.0.0 integration suite has an unresolved plan-review failure.
+Tested with omp 18.19.0 and 19.0.0: the real-omp integration suite (`plugins/omp-session-control/tests/integration/test_tui.py`,
+16 tests, a real terminal session in a scratch home with a fake model) passes on both. It needs omp 18.19 or newer (plan
+notes and compaction), so 18.18.x is no longer listed as tested: on 18.18.3 the suite fails two tests that expect those.
+The extension still loads on 18.18.x and offers the operations the host has.
+
+Two behaviours differ between the tested versions; the plugin reports the host's state in both:
+
+- **`save`**: omp 18.19 writes the plan, leaves plan mode and clears into a new session. omp 19.0.0 writes the plan and
+  keeps the review open and answerable (it sends no `plan_review_resolved`).
+- **`execute`**: clears the context into a new session a moment after the pick. Between omp's `session_before_switch` and
+  `session_switch` (about 30 ms on 19.0.0, measured) the plugin refuses every changing operation with `busy`, as
+  `docs/protocol/control-1.md` describes, so an answer sent again right after `execute` can see `busy` once before
+  `not_accepted`.
 
 ### `omp-private-relay`
 

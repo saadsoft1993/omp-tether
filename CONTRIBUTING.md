@@ -23,8 +23,9 @@ You need:
   exactly 1.4.4 (`plugins/omp-dashboard/ui-build.json`, `plugins/omp-private-relay/web-builds.json`), so use 1.4.4 when you
   rebuild either one.
 - **Python 3.10 or newer**, [`ruff`](https://docs.astral.sh/ruff/) and [`shellcheck`](https://www.shellcheck.net/).
-- **omp 18.18.x** on your `PATH`, for the integration tests and the extension-load gate (they start a real omp in a scratch
-  home with a fake model; no model calls are made).
+- **omp 19.0.0** on your `PATH`, for the integration tests and the extension-load gate (they start a real omp in a scratch
+  home with a fake model; no model calls are made). `compat.json` lists the versions each plugin was run on;
+  `omp-session-control`'s integration suite needs omp 18.19 or newer.
 - **gitleaks**, only if you run the maintainer's publication gate (`make check`; see below).
 
 ```
