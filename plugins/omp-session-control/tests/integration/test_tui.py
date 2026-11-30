@@ -76,12 +76,20 @@ def conformance(directory: Path, pid: int, *flags: str) -> subprocess.CompletedP
     )
 
 
+def omp_version(scratch: kit.ScratchHome) -> tuple[int, int]:
+    """(major, minor) of the omp under test, from `omp --version` ("omp/19.0.0")."""
+    out = scratch.cli("--version").stdout.strip()
+    major, minor = out.rsplit("/", 1)[-1].split(".")[:2]
+    return int(major), int(minor)
+
+
 @NEEDS
 class SessionControlInRealOmp(unittest.TestCase):
     relay: kit.ScratchRelay
     scratch: kit.ScratchHome
     omp: kit.PtyOmp
     install_log: str
+    omp_version: tuple[int, int]
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -90,6 +98,7 @@ class SessionControlInRealOmp(unittest.TestCase):
         cls.scratch = kit.ScratchHome(cls.relay.url)
         try:
             cls.install_log = cls.scratch.install_plugin(ROOT, "omp-session-control", "omp-tether")
+            cls.omp_version = omp_version(cls.scratch)
             # The idle timeout comes from omp's plugin settings (no environment variable): the suite's idle check
             # below only passes when the extension read the stored value, because the default is 60 s.
             cls.scratch.cli("plugin", "config", "set", "omp-session-control", "idleTimeoutMs", str(IDLE_MS))
@@ -175,6 +184,32 @@ class SessionControlInRealOmp(unittest.TestCase):
         reg = self.reg()
         assert reg
         return request(reg, {"v": 1, "id": "s", "nonce": reg["nonce"], "op": "snapshot"})["result"]
+
+    def settle_busy(self, op: str, args: dict | None = None, timeout: float = 15) -> dict:
+        """The reply to `op`, asked again for as long as it is `busy` (a session replacement is still committing)."""
+        deadline = time.monotonic() + timeout
+        while True:
+            reply = self.raw_op(op, args)
+            if reply.get("code") != "busy" or time.monotonic() > deadline:
+                return reply
+            time.sleep(0.05)
+
+    def wait_settled(self) -> None:
+        """Waits for an idle session whose registry has agreed with the live session for a few seconds."""
+        self.assertTrue(kit.wait_for(lambda: self.snapshot()["busy"] is False, timeout=30, what="an idle session"))
+        # (the new session's registry follows a moment after the switch, so wait until it has been stable for a while)
+        stable: list = []
+
+        def settled() -> bool:
+            reg, snap = self.reg() or {}, self.snapshot()
+            now = (reg.get("sessionId"), reg.get("generation"))
+            if now != (snap["sessionId"], snap["generation"]) or snap["busy"] or snap.get("compacting"):
+                stable.clear()
+                return False
+            stable.append(time.monotonic())
+            return stable[-1] - stable[0] >= 3
+
+        kit.wait_for(settled, timeout=60, what="the registry to settle on the live session")
 
     # -- tests, in order --------------------------------------------------------------------------------------------
 
@@ -409,9 +444,12 @@ class SessionControlInRealOmp(unittest.TestCase):
             self.op("plan-answer", {"reviewId": second["reviewId"], "choice": "execute"}), {"accepted": True}
         )
         kit.wait_for(lambda: self.reg() and self.reg()["planReview"] is None, timeout=30, what="the review to close")
-        # answering again is refused: the terminal no longer has that review
+        # answering again is refused: the terminal no longer has that review. An approval that clears the context
+        # replaces the session a moment after the pick (about 30 ms on omp 19.0.0), and until that commits the plugin
+        # answers every changing operation `busy`, by design: wait that out, then the refusal must be not_accepted.
         self.assertEqual(
-            self.raw_op("plan-answer", {"reviewId": second["reviewId"], "choice": "execute"})["code"], "not_accepted"
+            self.settle_busy("plan-answer", {"reviewId": second["reviewId"], "choice": "execute"})["code"],
+            "not_accepted",
         )
         self.assertTrue(self.omp.alive())
         self.assertNotIn("PROBE-FEEDBACK", (self.ctl_dir / "events.log").read_text())
@@ -425,20 +463,7 @@ class SessionControlInRealOmp(unittest.TestCase):
         return [json.loads(line) for line in files[0].read_text().splitlines() if line.strip()]
 
     def test_75_session_commands_read_and_change_the_session(self) -> None:
-        self.assertTrue(kit.wait_for(lambda: self.snapshot()["busy"] is False, timeout=30, what="an idle session"))
-        # (the new session's registry follows a moment after the switch, so wait until it has been stable for a while)
-        stable: list = []
-
-        def settled() -> bool:
-            reg, snap = self.reg() or {}, self.snapshot()
-            now = (reg.get("sessionId"), reg.get("generation"))
-            if now != (snap["sessionId"], snap["generation"]) or snap["busy"]:
-                stable.clear()
-                return False
-            stable.append(time.monotonic())
-            return stable[-1] - stable[0] >= 3
-
-        kit.wait_for(settled, timeout=60, what="the registry to settle on the live session")
+        self.wait_settled()
         info = self.op("session-info")
         self.assertEqual(info["model"], {"provider": "tethertest", "id": "lite"})
         self.assertEqual(info["thinkingLevels"], [])  # the first fake model has no reasoning
@@ -513,6 +538,63 @@ class SessionControlInRealOmp(unittest.TestCase):
         self.assertEqual(result, {"state": "admitted"})
         kit.wait_for(lambda: self.snapshot()["busy"], timeout=30, what="the sent turn to start")
         self.assertTrue(self.op("abort")["aborted"])
+
+    def open_plan_review(self, previous: str | None = None) -> dict:
+        """Puts the live session in plan mode, writes a small plan where omp looks for it and opens the review."""
+        self.wait_settled()
+        if not self.op("session-info")["mode"]["plan"]:
+            self.assertEqual(self.op("set-mode", {"mode": "plan", "action": "enter"}), {"changed": True})
+        sid = self.snapshot()["sessionId"]
+        files = [f for f in (self.scratch.home / ".omp" / "agent" / "sessions").rglob("*.jsonl") if sid in f.name]
+        self.assertEqual(len(files), 1)
+        local = files[0].with_suffix("") / "local"
+        local.mkdir(parents=True, exist_ok=True)
+        (local / "probe-plan.md").write_text("# Probe plan\n\n1. one step\n2. another step\n", encoding="utf-8")
+        return self.open_review(previous)
+
+    def provider_calls(self) -> int:
+        calls = self.scratch.root / "provider-calls.jsonl"
+        return len(calls.read_text().splitlines()) if calls.exists() else 0
+
+    def test_77_save_follows_the_host_then_compact_approves(self) -> None:
+        review = self.open_plan_review()
+        before = (self.reg()["sessionId"], self.reg()["generation"])
+        self.assertEqual(self.op("plan-answer", {"reviewId": review["reviewId"], "choice": "save"}), {"accepted": True})
+        if self.omp_version >= (19, 0):
+            # omp 19 writes the plan to its default file name and keeps the review open and answerable
+            time.sleep(2)
+            self.assertEqual(self.reg()["planReview"]["reviewId"], review["reviewId"])
+            self.assertEqual(self.read_plan()["reviewId"], review["reviewId"])
+            self.assertEqual((self.reg()["sessionId"], self.reg()["generation"]), before)
+            self.assertEqual(
+                self.op("plan-answer", {"reviewId": review["reviewId"], "choice": "compact"}), {"accepted": True}
+            )
+            kit.wait_for(
+                lambda: self.reg() and self.reg()["planReview"] is None, timeout=30, what="the review to close"
+            )
+        else:
+            # omp 18.19 writes the plan, leaves plan mode and clears into a new session: the review is gone
+            kit.wait_for(
+                lambda: self.reg() and self.reg()["planReview"] is None, timeout=30, what="the review to close"
+            )
+            kit.wait_for(lambda: (self.reg() or {}).get("generation") != before[1], timeout=30, what="the new session")
+        self.assertTrue(self.omp.alive())
+
+    def test_78_keep_approval_executes_in_the_same_session(self) -> None:
+        review = self.open_plan_review()
+        before = (self.reg()["sessionId"], self.reg()["generation"])
+        calls = self.provider_calls()
+        self.assertEqual(self.op("plan-answer", {"reviewId": review["reviewId"], "choice": "keep"}), {"accepted": True})
+        kit.wait_for(lambda: self.reg() and self.reg()["planReview"] is None, timeout=30, what="the review to close")
+        # the approved plan reaches the model as the execution turn, and nothing replaces the session
+        kit.wait_for(lambda: self.provider_calls() > calls, timeout=45, what="the execution turn to reach the model")
+        kit.wait_for(lambda: self.snapshot()["busy"] is False, timeout=30, what="the execution turn to end")
+        self.assertEqual((self.reg()["sessionId"], self.reg()["generation"]), before)
+        self.assertFalse(self.op("session-info")["mode"]["plan"])
+        self.assertEqual(
+            self.raw_op("plan-answer", {"reviewId": review["reviewId"], "choice": "keep"})["code"], "not_accepted"
+        )
+        self.assertTrue(self.omp.alive())
 
     def test_90_exit_closes_the_socket_and_removes_the_registry(self) -> None:
         reg = self.reg()
