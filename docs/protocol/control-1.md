@@ -72,9 +72,11 @@ them, close the listener, unlink the socket and the registry entry.
   "socket": "/home/u/.config/omp-session-control/0123456789abcdef.sock",
   "sessionId": "01a1c0db-82df-745a-95c4-c1388130d934",
   "generation": 0,
-  "plugin": { "name": "omp-session-control", "version": "0.5.0" },
+  "plugin": { "name": "omp-session-control", "version": "0.6.0" },
   "ops": ["snapshot", "abort", "rename", "send-message", "send-status", "ask-review", "ask-answer", "plan-review", "plan-answer", "plan-notes", "session-info", "compact", "set-model", "set-thinking", "set-mode", "set-advisor"],
   "planReview": { "reviewId": "2f1b...", "title": "Add a widget", "openedAt": "2026-11-16T08:01:12.004Z" },
+  "busy": false,
+  "busyAt": "2026-11-16T08:00:58.331Z",
   "writtenAt": "2026-11-16T08:01:12.010Z"
 }
 ```
@@ -91,6 +93,10 @@ them, close the listener, unlink the socket and the registry entry.
 | `plugin` | informational |
 | `ops` | the operations this session answers, the same list as `snapshot.ops`. `plan-review` and `plan-answer` are listed only when the host omp has both `getPendingPlanReview` and `resolvePlanReview`; each session command (section 6, plugin 0.3.0) is listed only when the host has the API behind it. A registry with no `ops` field (plugin 0.1.x) means `snapshot`, `abort` and `rename` only |
 | `planReview` | `null`, or `{reviewId, title, openedAt}` for the interactive plan review that is open now: `reviewId` is at most 128 UTF-16 units, `title` at most 200 UTF-16 code units (cut so that the whole file stays within 4096 bytes), `openedAt` is the ISO-8601 UTC time the plugin first saw the review. Present on every registry of a 0.2.0 plugin; a client MUST treat a missing field as `null`. The registry is rewritten when a review opens, changes or closes |
+| `busy` | Optional, plugin 0.6.0 and later: `true` while an agent run is in progress, `false` while the session is idle. It follows omp's `agent_start` and `agent_end` events, not single turns: an `agent_end` that says the run will continue is ignored, and a real end counts only after 250 ms with no new `agent_start`, so a run that ends and at once starts again never shows as idle. It is read from the host when the session starts and again at every switch and branch. A client MUST treat a missing or non-boolean `busy` as "unknown" (an older plugin), not as idle |
+| `busyAt` | Optional, with `busy`: ISO-8601 UTC time `busy` last changed (or was first read, at session start, switch or branch). A client that wants the value only if it is fresh compares `busyAt` with its own clock or with the start of its last poll. It is not updated while `busy` stays the same |
+
+The registry is rewritten when `busy` changes, in addition to the events above; it is not rewritten for events that leave `busy` unchanged. Adding the two fields does not change the protocol version: both are optional and clients ignore fields they do not know.
 
 A client MUST ignore fields it does not know. Entries whose `pid` no longer exists are left behind by crashed sessions;
 a starting session removes them (and their sockets), and a client MAY ignore them.
@@ -203,7 +209,7 @@ Read-only. `args` is ignored.
 ```json
 {"sessionId":"...","generation":0,"name":null,"busy":false,"compacting":false,"pid":12345,
  "protocol":1,"protocols":[1],"ops":["snapshot","abort","rename","send-message","send-status","ask-review","ask-answer","plan-review","plan-answer","plan-notes","session-info","compact","set-model","set-thinking","set-mode","set-advisor"],
- "plugin":{"name":"omp-session-control","version":"0.5.0"}}
+ "plugin":{"name":"omp-session-control","version":"0.6.0"}}
 ```
 
 `busy` is true while a turn is running (streaming or running tools). It does **not** cover a compaction. `compacting` (plugin 0.3.0; a client MUST treat a missing field as unknown) is true while a compaction is unsettled in omp: one started by `compact`, **including after that request answered `timeout`**, or one omp started itself (auto-compaction). It is the signal to poll after a `compact` timeout, and also in `session-info`. `name` is the session's current title or `null`. `ops` is the capability list: a client MUST NOT send an operation that `ops` (or the registry `ops`) does not list: `plan-review` and `plan-answer` get `unknown_op`, the session commands of plugin 0.3.0 (`session-info`, `compact`, `set-model`, `set-thinking`, `set-mode`) get `unsupported`.

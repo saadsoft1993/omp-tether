@@ -5,6 +5,12 @@ only by spec; see `docs/protocol/control-1.md` in the repository.
 
 ## Unreleased
 
+## 0.6.0 (2026-12-02)
+
+- The registry entry gains `busy` and `busyAt`: whether an agent run is in progress and when that last changed, so a
+  dashboard sees busy and idle at once instead of polling. The plugin listens to `agent_start` and `agent_end`; an
+  `agent_end` with `willContinue` is ignored and a real end counts after 250 ms with no new start. The entry is
+  rewritten only when `busy` changes and stays within 4096 bytes. Both fields are optional; no protocol bump.
 - Test fixtures and protocol examples use neutral provider and model ids.
 - Tested on omp 19.0.0: the whole real-omp integration suite passes on 19.0.0 and 18.19.0 (no change to the extension
   itself). The one failing test (`test_70`) re-sent a plan answer right after `execute`, inside the window in which the

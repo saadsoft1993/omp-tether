@@ -24,7 +24,7 @@ import * as path from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 
 export const PLUGIN_NAME = "omp-session-control";
-export const PLUGIN_VERSION = "0.5.0";
+export const PLUGIN_VERSION = "0.6.0";
 /** Wire protocol versions this build speaks (docs/protocol/control-1.md). */
 export const PROTOCOL_VERSIONS: readonly number[] = [1];
 const PROTOCOL_VERSION = 1;
@@ -71,6 +71,7 @@ const MAX_MODELS = 200;
 const MODEL_ROLES = ["default", "smol", "slow", "vision", "plan", "commit", "tiny", "memory", "task", "advisor"] as const;
 const MAX_MODELS_BYTES = 44 * 1024; // the models list alone; the rest of the session-info result is a few hundred bytes, so it stays inside one frame
 const FRAME_DEADLINE_MS = 10_000; // a frame must be complete this long after its first byte
+const BUSY_DEBOUNCE_MS = 250; // an agent_end must stand this long, with no agent_start after it, before the session counts as idle
 const RECHECK_MS = 2_000; // while there is something to wait for, look at the files again this often (see reconcile)
 const CLOSE_GRACE_MS = 2_000; // a socket we have said goodbye to is destroyed after this, whatever the peer does
 export const DEFAULT_IDLE_TIMEOUT_MS = 60_000;
@@ -822,6 +823,39 @@ export default async function ompSessionControl(pi: ExtensionAPI): Promise<void>
 		...SESSION_OPS.filter(op => supportsSessionOp(op, c, pi)),
 	];
 
+	/**
+	 * Whether an agent run is in progress, from agent_start and agent_end (the run, not a single turn). `busyAt` is when
+	 * that last changed (or when it was first read). An agent_end that says the run will continue, or that arrives while
+	 * no run is known, changes nothing; a real end counts only after BUSY_DEBOUNCE_MS with no agent_start after it, so a
+	 * run that ends and at once starts again never shows as idle.
+	 */
+	let agentActive = false;
+	let busyAt = new Date().toISOString();
+	let busyTimer: Timer | undefined;
+	const cancelBusyTimer = (): void => {
+		if (busyTimer === undefined) return;
+		try {
+			ctx?.clearTimer(busyTimer);
+		} catch {}
+		busyTimer = undefined;
+	};
+	/** Sets the state; true when it changed. Never publishes. */
+	const setActive = (active: boolean): boolean => {
+		if (agentActive === active) return false;
+		agentActive = active;
+		busyAt = new Date().toISOString();
+		return true;
+	};
+	/** Forgets what the old session was doing and reads the host: a session that is replaced or just started. */
+	const resetBusy = (c: ExtensionContext): void => {
+		cancelBusyTimer();
+		let busyNow = false;
+		try {
+			busyNow = !c.isIdle();
+		} catch {} // an unreadable host proves nothing: idle
+		setActive(busyNow);
+	};
+
 	/** The registry text, at most MAX_REGISTRY_BYTES: a long plan title is cut to fit, never the other fields. */
 	const registryText = (c: ExtensionContext): string => {
 		const build = (plan: { reviewId: string; title: string; openedAt: string } | null): string =>
@@ -837,6 +871,8 @@ export default async function ompSessionControl(pi: ExtensionAPI): Promise<void>
 				ops: opsFor(c),
 				planReview: plan,
 				askReview: askReview ? { askId: askReview.askId, openedAt: askReview.openedAt } : null,
+				busy: agentActive,
+				busyAt,
 				writtenAt: new Date().toISOString(),
 			})}\n`;
 		if (!planReview) return build(null);
@@ -2054,6 +2090,7 @@ export default async function ompSessionControl(pi: ExtensionAPI): Promise<void>
 		"session_start",
 		guarded("session_start", (_event: unknown, c: ExtensionContext) => {
 			clearReplacing();
+			if (isMainTui(c)) resetBusy(c);
 			bind(c, "session_start");
 		}),
 	);
@@ -2079,6 +2116,7 @@ export default async function ompSessionControl(pi: ExtensionAPI): Promise<void>
 				else removePendingApproval(path, token);
 			}
 		}
+		if (isMainTui(c)) resetBusy(c);
 		clearReplacing(); // the replacement committed: changes are checked against the new generation again
 		planReview = undefined; // the old session's review is gone; bind reads the host again
 		askReview = undefined;
@@ -2202,6 +2240,24 @@ export default async function ompSessionControl(pi: ExtensionAPI): Promise<void>
 		item.promptSessionId = c.sessionManager.getSessionId();
 		deliverPlanNotes(c);
 	}));
+	pi.on("agent_start", guarded("agent_start", (_event: unknown, c: ExtensionContext) => {
+		if (!isMainTui(c)) return;
+		cancelBusyTimer();
+		if (setActive(true)) publishRegistry();
+	}));
+	pi.on("agent_end", guarded("agent_end", (event: unknown, c: ExtensionContext) => {
+		if (!isMainTui(c)) return;
+		if ((event as { willContinue?: unknown } | null | undefined)?.willContinue === true) return; // omp starts the next run itself
+		if (!agentActive) return;
+		cancelBusyTimer();
+		busyTimer = c.setTimeout(
+			guarded("busy_idle", () => {
+				busyTimer = undefined;
+				if (setActive(false)) publishRegistry();
+			}),
+			BUSY_DEBOUNCE_MS,
+		);
+	}));
 	pi.on("tool_execution_start", guarded("ask_start", (event: unknown, c: ExtensionContext) => {
 		if (!ctx || !isMainTui(c)) return;
 		const e = event as { toolName?: unknown; toolCallId?: unknown; args?: unknown };
@@ -2225,6 +2281,7 @@ export default async function ompSessionControl(pi: ExtensionAPI): Promise<void>
 		guarded("session_shutdown", (_event: unknown, c: ExtensionContext) => {
 			if (!isMainTui(c)) return;
 			clearReplacing();
+			cancelBusyTimer();
 			stopped = true;
 			unwatchDir();
 			unwatchParent();
