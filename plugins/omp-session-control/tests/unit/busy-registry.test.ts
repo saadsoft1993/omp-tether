@@ -125,6 +125,18 @@ describe("reset", () => {
 		expect(host.pendingTimers()).toBe(baseTimers);
 	});
 
+	test("a switch or branch with the same state still moves busyAt", async () => {
+		await boot();
+		for (const [event, id] of [["session_switch", "4444"], ["session_branch", "5555"]] as const) {
+			const before = reg().busyAt;
+			await sleep(5);
+			host.sessionId = `01a1b65b-${id}-7000-8000-000000000004`;
+			await host.fire(event);
+			expect(reg().busy).toBe(false);
+			expect(Date.parse(reg().busyAt)).toBeGreaterThan(Date.parse(before));
+		}
+	});
+
 	test("a branch while the host is running reads busy", async () => {
 		await boot();
 		host.busy = true;

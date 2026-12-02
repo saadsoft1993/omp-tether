@@ -853,7 +853,9 @@ export default async function ompSessionControl(pi: ExtensionAPI): Promise<void>
 		try {
 			busyNow = !c.isIdle();
 		} catch {} // an unreadable host proves nothing: idle
-		setActive(busyNow);
+		// A reset is a fresh reading: busyAt moves even when the value is the same, so a client can tell it from an older one.
+		agentActive = busyNow;
+		busyAt = new Date().toISOString();
 	};
 
 	/** The registry text, at most MAX_REGISTRY_BYTES: a long plan title is cut to fit, never the other fields. */
