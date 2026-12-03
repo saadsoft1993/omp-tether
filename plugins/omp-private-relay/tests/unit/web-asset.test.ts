@@ -313,7 +313,11 @@ describe("web-builds.json", () => {
 		if (!file && process.env.OMP_PRIVATE_RELAY_REQUIRE_ASSET) throw new Error("the release check needs OMP_PRIVATE_RELAY_TEST_ASSET (the archive to be published)");
 		if (!file) return;
 		const data = fs.readFileSync(file);
-		const build = loadWebBuilds().builds["18.18"] as WebBuild;
+		// The build is the one whose asset name the file carries: release-check-relay runs this for every minor that is published.
+		const name = path.basename(file);
+		const entry = Object.entries(loadWebBuilds().builds).find(([, b]) => b.asset === name);
+		if (!entry) throw new Error(`${name} is not an asset named in web-builds.json (${Object.values(loadWebBuilds().builds).map(b => b.asset).join(", ")})`);
+		const build = entry[1] as WebBuild;
 		expect(sha256(data)).toBe(build.sha256);
 		expect(treeHash(verifyAsset(data, build))).toBe(build.treeSha256);
 	});

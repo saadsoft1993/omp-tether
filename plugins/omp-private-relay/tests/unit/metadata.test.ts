@@ -85,7 +85,7 @@ describe("package, catalog, changelog and compat.json agree", () => {
 
 test("a viewer the host disconnected is told so, not that the session ended", () => {
 	const build = read(PLUGIN_ROOT, "scripts", "build-web.sh");
-	for (const minor of ["18.18", "18.19"]) {
+	for (const minor of ["18.18", "18.19", "19.0", "19.4"]) {
 		const patch = read(PLUGIN_ROOT, "patches", `collab-web-${minor}.patch`);
 		expect(patch).toContain('+		const title = kicked ? "Disconnected by the host" : "Session ended";');
 		expect(patch).toContain('+		const reason = kicked ? "Reload to reconnect" : endedReason;');
@@ -102,7 +102,7 @@ test("web patch makes both revocation and host disconnect terminal and checks th
 		["4401", "this browser is not paired with the relay"],
 		["4409", "disconnected by the host; reload to reconnect"],
 	]) {
-		for (const minor of ["18.18", "18.19"]) {
+		for (const minor of ["18.18", "18.19", "19.0", "19.4"]) {
 			const patch = read(PLUGIN_ROOT, "patches", `collab-web-${minor}.patch`);
 			expect(patch).toContain(`+\t${code}: "${message}`);
 		}
