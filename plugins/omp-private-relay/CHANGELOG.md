@@ -3,6 +3,10 @@
 All notable changes to `omp-private-relay`. The protocols it implements have their own numbers (`pairing-store/1`,
 `relay-check/1`) and change only by spec; see `docs/protocol/` in the repository.
 
+## 0.1.4 (2026-12-03)
+
+- Add a pinned web build for omp 19.4.1 (`omp-private-relay-web-19.4.tar`, attached to the `omp-private-relay-v0.1.0` release). Its patch (`patches/collab-web-19.4.patch`) wraps the link parser that omp moved into `@oh-my-pi/pi-wire`, so the loopback rewrite still works. The build is from the v19.4.1 tag and gives the same hashes on two runs.
+
 ## 0.1.3 (2026-11-19)
 
 - Add a pinned web build for omp 19.0.0.

@@ -69,10 +69,10 @@
 			"note": "The command line also reads omp's cached marketplace catalog (<plugins root>/cache/marketplaces/<name>/marketplace.json), found from the installPath that `omp plugin list --json` reports."
 		},
 		"omp-private-relay": {
-			"version": "0.1.3",
+			"version": "0.1.4",
 			"protocols": ["pairing-store/1", "relay-check/1"],
 			"platforms": ["darwin", "linux"],
-			"ompTested": ["18.18.0", "18.18.3", "19.0.0"],
+			"ompTested": ["18.18.0", "18.18.3", "19.0.0", "19.4.1"],
 			"runtime": "The Bun embedded in omp (BUN_BE_BUN=1 <omp> <script>), 1.4.4 or newer: the relay refuses to start on an older one.",
 			"ompInterfaces": [
 				"omp --version prints omp/<major.minor.patch> when BUN_BE_BUN is not set (init, doctor and rebuild-web read the minor from it)",
@@ -99,9 +99,17 @@
 					"sha256": "42fe3263575354e0758fc85d50ea568d7d2f8c7ea05888b4c0b83894eb961e7e",
 					"treeSha256": "8eff32dd254165142a8088614ad4467e6fb7ee9b2df3d62a83ca38b681e6889e",
 					"noticeSha256": "f350105cc3fd276082c5060f3f7fbb65bcc2eff41450f2ac74bce2666a44e906"
+				},
+				"19.4": {
+					"ompTag": "v19.4.1",
+					"bun": "1.4.5",
+					"asset": "omp-private-relay-web-19.4.tar",
+					"sha256": "e10cf77382b770c4b0f5187363ba39d49bb2f0cb6bd6f760a628fc101a9b2127",
+					"treeSha256": "d1b802d9fb8e07419292d14b461fc5e7349e23b5e78e1308db9d9272f6fe6a17",
+					"noticeSha256": "f350105cc3fd276082c5060f3f7fbb65bcc2eff41450f2ac74bce2666a44e906"
 				}
 			},
-			"note": "The 18.18 patch applies to v18.18.0 and v18.18.3; the pinned build is from v18.18.3. The 19.0 build is from v19.0.0. A new omp minor needs its own patch file and build."
+			"note": "The 18.18 patch applies to v18.18.0 and v18.18.3; the pinned build is from v18.18.3. The 19.0 build is from v19.0.0. The 19.4 patch is its own file because collab-web moved link parsing into @oh-my-pi/pi-wire in 19.x; the build is from v19.4.1 and was reproduced twice with the same hashes. A new omp minor needs its own patch file and build."
 		},
 		"omp-dashboard": {
 			"version": "0.2.0",

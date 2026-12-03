@@ -34,7 +34,7 @@ Two behaviours differ between the tested versions; the plugin reports the host's
 
 ### `omp-private-relay`
 
-Tested with omp 18.18.0, 18.18.3 and 19.0.0 (the 18.18 web client's patch also applies, byte for byte, to the 18.18.0 sources; the pinned build is from v18.18.3). The relay uses omp
+Tested with omp 18.18.0, 18.18.3, 19.0.0 and 19.4.1 (the 18.18 web client's patch also applies, byte for byte, to the 18.18.0 sources; the pinned build is from v18.18.3). The relay uses omp
 through its command line and its Collab wire contract only (see `ompInterfaces` in `compat.json`), not through the
 extension API. Its web client is **built per omp minor** from omp's release tag and pinned by hash (`webBuilds` in
 `compat.json`, mirrored in `plugins/omp-private-relay/web-builds.json`); a minor without a build needs a patch file
